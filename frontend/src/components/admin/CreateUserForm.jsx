@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form';
 import { usersAPI } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
+const PASSWORD_COMPLEXITY_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]\\/]).+$/;
+
 function CreateUserForm({ onSuccess }) {
   const { t } = useLanguage();
   const [error, setError] = useState('');
@@ -53,6 +55,7 @@ function CreateUserForm({ onSuccess }) {
             {...register('password', {
               required: t('createUser.required'),
               minLength: { value: 8, message: t('createUser.minChars8') },
+              validate: (value) => PASSWORD_COMPLEXITY_PATTERN.test(value) || t('createUser.passwordRequirements'),
             })}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
           />

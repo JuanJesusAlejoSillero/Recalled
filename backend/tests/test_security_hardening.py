@@ -865,6 +865,55 @@ def test_password_change_invalidates_existing_tokens(app, client):
     assert relogin_response.status_code == 200
 
 
+def test_admin_reset_password_requires_manual_password_or_generate(app, client):
+    _create_user(app, "admin", is_admin=True)
+    bob_id = _create_user(app, "bob")
+
+    _login_session(client, "admin")
+    response = client.post(
+        f"/api/v1/users/{bob_id}/reset-password",
+        json={},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Validation error"
+    assert "new_password" in response.get_json()["details"]
+
+
+def test_admin_generated_reset_password_meets_complexity_policy(app, client):
+    _create_user(app, "admin", is_admin=True)
+    bob_id = _create_user(app, "bob")
+
+    _login_session(client, "admin")
+    response = client.post(
+        f"/api/v1/users/{bob_id}/reset-password",
+        json={"generate": True},
+        headers=_csrf_headers(client),
+    )
+    new_password = response.get_json()["new_password"]
+
+    from app.utils.security import validate_password_complexity
+
+    assert response.status_code == 200
+    assert validate_password_complexity(new_password) == new_password
+
+
+def test_admin_manual_reset_password_uses_complexity_policy(app, client):
+    _create_user(app, "admin", is_admin=True)
+    bob_id = _create_user(app, "bob")
+
+    _login_session(client, "admin")
+    response = client.post(
+        f"/api/v1/users/{bob_id}/reset-password",
+        json={"new_password": "password123"},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Validation error"
+
+
 def test_expired_access_token_keeps_refresh_cookie_available(app, client):
     _create_user(app, "alice")
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(seconds=1)

@@ -378,6 +378,7 @@ const translations = {
       errorResetPassword: 'Error al resetear la contraseña',
       cannotResetSelf: 'No puedes resetear tu propia contraseña',
       passwordTooShort: 'La contraseña debe tener al menos 8 caracteres',
+      passwordRequirements: 'La contraseña debe incluir mayúscula, minúscula, número y carácter especial',
     },
 
     // Create user form
@@ -389,6 +390,7 @@ const translations = {
       required: 'Obligatorio',
       minChars3: 'Mínimo 3 caracteres',
       minChars8: 'Mínimo 8 caracteres',
+      passwordRequirements: 'Debe incluir mayúscula, minúscula, número y carácter especial',
       usernamePattern: 'Solo letras, números y _',
       creating: 'Creando...',
       create: 'Crear Usuario',
@@ -877,6 +879,7 @@ const translations = {
       errorResetPassword: 'Error resetting password',
       cannotResetSelf: 'Cannot reset your own password',
       passwordTooShort: 'Password must be at least 8 characters',
+      passwordRequirements: 'Password must include uppercase, lowercase, number, and special character',
     },
 
     createUser: {
@@ -887,6 +890,7 @@ const translations = {
       required: 'Required',
       minChars3: 'Minimum 3 characters',
       minChars8: 'Minimum 8 characters',
+      passwordRequirements: 'Must include uppercase, lowercase, number, and special character',
       usernamePattern: 'Only letters, numbers and _',
       creating: 'Creating...',
       create: 'Create User',

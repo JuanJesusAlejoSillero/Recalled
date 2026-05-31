@@ -1,8 +1,8 @@
 """User validation schemas."""
 
-from marshmallow import Schema, fields, validate, pre_load
+from marshmallow import Schema, ValidationError, fields, pre_load, validate, validates_schema
 
-from app.utils.security import sanitize_string
+from app.utils.security import sanitize_string, validate_password_complexity
 
 
 class UserSchema(Schema):
@@ -26,7 +26,7 @@ class UserCreateSchema(Schema):
     )
     password = fields.Str(
         required=True,
-        validate=validate.Length(min=8, max=128),
+        validate=[validate.Length(min=8, max=128), validate_password_complexity],
     )
     is_admin = fields.Bool(load_default=False)
 
@@ -45,7 +45,7 @@ class UserUpdateSchema(Schema):
             error="Username must contain only letters, numbers and underscores",
         )],
     )
-    password = fields.Str(validate=validate.Length(min=8, max=128))
+    password = fields.Str(validate=[validate.Length(min=8, max=128), validate_password_complexity])
     is_admin = fields.Bool()
 
     @pre_load
@@ -110,7 +110,7 @@ class ChangePasswordSchema(Schema):
     current_password = fields.Str(required=True)
     new_password = fields.Str(
         required=True,
-        validate=validate.Length(min=8, max=128),
+        validate=[validate.Length(min=8, max=128), validate_password_complexity],
     )
 
 
@@ -123,5 +123,15 @@ class DeleteAccountSchema(Schema):
 class AdminResetPasswordSchema(Schema):
     """Schema for admin resetting a user's password."""
 
-    new_password = fields.Str(validate=validate.Length(min=8, max=128))
+    new_password = fields.Str(
+        load_default=None,
+        validate=[validate.Length(min=8, max=128), validate_password_complexity],
+    )
     generate = fields.Bool(load_default=False)
+
+    @validates_schema
+    def validate_password_source(self, data, **kwargs):
+        if not data.get("generate") and not data.get("new_password"):
+            raise ValidationError({
+                "new_password": ["New password is required unless generate is true"],
+            })

@@ -5,6 +5,8 @@ import CreateUserForm from './CreateUserForm';
 import { formatDate } from '../../utils/helpers';
 import { useLanguage } from '../../context/LanguageContext';
 
+const PASSWORD_COMPLEXITY_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]\\/]).+$/;
+
 function UserManagement() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,6 +67,11 @@ function UserManagement() {
 
     if (resetMode === 'manual' && manualPassword.length < 8) {
       alert(t('admin.passwordTooShort'));
+      return;
+    }
+
+    if (resetMode === 'manual' && !PASSWORD_COMPLEXITY_PATTERN.test(manualPassword)) {
+      alert(t('admin.passwordRequirements'));
       return;
     }
 
@@ -222,7 +229,7 @@ function UserManagement() {
                       minLength={8}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                     />
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('admin.passwordTooShort')}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('admin.passwordRequirements')}</p>
                   </div>
                 )}
 

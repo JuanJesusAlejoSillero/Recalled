@@ -16,11 +16,24 @@ from app.models.review import Review
 from app.utils.security import clear_auth_cookies, set_auth_cookies
 from app.utils.file_handler import delete_photo
 
+_SPECIAL_PASSWORD_CHARS = "!@#$%^&*()-_=+"
+
 
 def _generate_temp_password(length=16):
     """Generate a random temporary password."""
-    alphabet = string.ascii_letters + string.digits
-    return ''.join(secrets.choice(alphabet) for _ in range(length))
+    if length < 4:
+        raise ValueError("Temporary password length must be at least 4")
+
+    alphabet = string.ascii_letters + string.digits + _SPECIAL_PASSWORD_CHARS
+    chars = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+        secrets.choice(_SPECIAL_PASSWORD_CHARS),
+    ]
+    chars.extend(secrets.choice(alphabet) for _ in range(length - len(chars)))
+    secrets.SystemRandom().shuffle(chars)
+    return ''.join(chars)
 
 
 users_bp = Blueprint("users", __name__)
