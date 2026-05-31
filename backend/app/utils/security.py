@@ -25,6 +25,7 @@ def sanitize_string(value: str | None) -> str | None:
 def get_user_state_marker(user) -> str:
     """Return a stable marker for the user's current auth-relevant state."""
     totp_secret = user.totp_secret if user.totp_enabled else ""
+    recovery_code_count = len(user.recovery_codes or []) if user.totp_enabled else 0
     state_blob = "|".join([
         str(user.id),
         user.username or "",
@@ -32,6 +33,7 @@ def get_user_state_marker(user) -> str:
         "1" if user.is_admin else "0",
         "1" if user.totp_enabled else "0",
         totp_secret or "",
+        str(recovery_code_count),
     ])
     return hashlib.sha256(state_blob.encode("utf-8")).hexdigest()
 

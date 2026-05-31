@@ -91,6 +91,19 @@ class TotpDisableSchema(Schema):
     )
 
 
+class TotpRecoverySchema(Schema):
+    """Schema for 2FA recovery code authentication."""
+
+    username = fields.Str(required=True)
+    recovery_code = fields.Str(
+        required=True,
+        validate=validate.Regexp(
+            r"^[A-Fa-f0-9]{8}$",
+            error="Must be an 8-character recovery code",
+        ),
+    )
+
+
 class ChangePasswordSchema(Schema):
     """Schema for changing password."""
 

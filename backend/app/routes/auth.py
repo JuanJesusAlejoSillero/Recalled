@@ -2,6 +2,7 @@
 
 import base64
 import io
+import secrets
 import time
 from datetime import timedelta
 
@@ -25,6 +26,7 @@ from app.schemas.user_schema import (
     LoginSchema,
     TotpCodeSchema,
     TotpDisableSchema,
+    TotpRecoverySchema,
     TotpVerifySchema,
 )
 from app.utils.security import build_token_claims, clear_auth_cookies, set_auth_cookies
@@ -56,6 +58,8 @@ def _verify_totp_strict(user, code):
 # is indistinguishable from a real password check (prevents user enumeration via
 # timing attacks).
 _DUMMY_HASH = bcrypt.hashpw(b"dummy", bcrypt.gensalt(rounds=12)).decode("utf-8")
+_DUMMY_RECOVERY_HASH = bcrypt.hashpw(b"00000000", bcrypt.gensalt(rounds=10)).decode("utf-8")
+_RECOVERY_CODE_SLOTS = 8
 
 
 @auth_bp.route("/login", methods=["POST"])
@@ -137,9 +141,10 @@ def setup_2fa():
     if user.totp_enabled:
         return jsonify({"error": "2FA is already enabled"}), 400
 
-    secret = pyotp.random_base32()
-    user.totp_secret = secret
-    db.session.commit()
+    secret = user.totp_secret or pyotp.random_base32()
+    if not user.totp_secret:
+        user.totp_secret = secret
+        db.session.commit()
 
     totp = pyotp.TOTP(secret)
     provisioning_uri = totp.provisioning_uri(
@@ -152,7 +157,6 @@ def setup_2fa():
     qr_base64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
 
     return jsonify({
-        "secret": secret,
         "qr_code": f"data:image/png;base64,{qr_base64}",
     }), 200
 
@@ -181,8 +185,22 @@ def confirm_2fa_setup(validated_data):
     user.totp_enabled = True
     db.session.commit()
 
+    # Generate recovery codes (hashed for storage, shown once to the user)
+    import bcrypt as _bcrypt
+    recovery_codes_plain = []
+    recovery_codes_hashed = []
+    for _ in range(8):
+        code = secrets.token_hex(4)  # 8 hex chars, e.g. "a1b2c3d4"
+        recovery_codes_plain.append(code)
+        hashed = _bcrypt.hashpw(code.encode("utf-8"), _bcrypt.gensalt(rounds=10)).decode("utf-8")
+        recovery_codes_hashed.append(hashed)
+
+    user.recovery_codes = recovery_codes_hashed
+    db.session.commit()
+
     response = jsonify({
         "message": "2FA enabled successfully",
+        "recovery_codes": recovery_codes_plain,
         "user": user.to_dict(),
     })
     return set_auth_cookies(response, user)
@@ -240,6 +258,36 @@ def verify_2fa(validated_data):
     if not _verify_totp_strict(user, validated_data["totp_code"]):
         return jsonify({"error": "Invalid TOTP code"}), 401
 
+    db.session.commit()
+
+    response = jsonify({"user": user.to_dict()})
+    return set_auth_cookies(response, user)
+
+
+@auth_bp.route("/2fa/recover", methods=["POST"])
+@limiter.limit("3/minute")
+@validate_json(TotpRecoverySchema)
+def recover_2fa(validated_data):
+    """Authenticate using a recovery code when TOTP is unavailable."""
+    user = User.query.filter_by(username=validated_data["username"]).first()
+    import bcrypt as _bcrypt
+
+    input_code = validated_data["recovery_code"].lower().encode("utf-8")
+    stored_hashes = list(user.recovery_codes or []) if user and user.totp_enabled else []
+    hashes_to_check = stored_hashes[:_RECOVERY_CODE_SLOTS]
+    hashes_to_check.extend([_DUMMY_RECOVERY_HASH] * (_RECOVERY_CODE_SLOTS - len(hashes_to_check)))
+
+    matched_index = None
+    for index, hashed in enumerate(hashes_to_check):
+        if _bcrypt.checkpw(input_code, hashed.encode("utf-8")) and index < len(stored_hashes):
+            matched_index = index
+
+    if not user or not user.totp_enabled or matched_index is None:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    remaining = list(stored_hashes)
+    remaining.pop(matched_index)
+    user.recovery_codes = remaining
     db.session.commit()
 
     response = jsonify({"user": user.to_dict()})

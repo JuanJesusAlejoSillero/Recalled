@@ -153,6 +153,16 @@ with app.app_context():
             conn.commit()
         print("✓ totp_last_counter column added to users table")
 
+    # Add recovery_codes to users table (2FA recovery codes)
+    user_columns = [col["name"] for col in inspector.get_columns("users")]
+    if "recovery_codes" not in user_columns:
+        with db.engine.connect() as conn:
+            conn.execute(sqlalchemy.text(
+                "ALTER TABLE users ADD COLUMN recovery_codes JSON"
+            ))
+            conn.commit()
+        print("✓ recovery_codes column added to users table")
+
     # Create sharing tables used by whitelist visibility controls
     with db.engine.connect() as conn:
         conn.execute(sqlalchemy.text(

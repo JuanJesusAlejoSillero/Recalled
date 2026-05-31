@@ -106,6 +106,7 @@ export const authAPI = {
   verify2FA: (data) => api.post('/auth/2fa/verify', data),
   setup2FA: () => api.post('/auth/2fa/setup'),
   confirmSetup2FA: (data) => api.post('/auth/2fa/confirm-setup', data),
+  recover2FA: (data) => api.post('/auth/2fa/recover', data),
   disable2FA: (data) => api.post('/auth/2fa/disable', data),
   changePassword: (data) => api.post('/auth/change-password', data),
   deleteAccount: (data) => api.post('/auth/delete-account', data),

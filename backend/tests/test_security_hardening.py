@@ -2,6 +2,8 @@ import io
 import time
 from datetime import timedelta
 
+import pyotp
+
 
 _PNG_1X1 = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -967,10 +969,103 @@ def test_starting_2fa_setup_keeps_session_valid(app, client):
     me_response = client.get("/api/v1/auth/me")
 
     assert setup_response.status_code == 200
-    assert "secret" in setup_response.get_json()
+    assert "secret" not in setup_response.get_json()
     assert "qr_code" in setup_response.get_json()
     assert me_response.status_code == 200
     assert me_response.get_json()["username"] == "alice"
+
+
+def test_version_endpoint_is_public(app, client):
+    response = client.get("/api/v1/version")
+
+    assert response.status_code == 200
+    assert "version" in response.get_json()
+
+
+def test_csrf_cookies_remain_readable_by_spa(app, client):
+    _create_user(app, "alice")
+
+    response = _login(client, "alice")
+
+    assert response.status_code == 200
+    assert client.get_cookie("csrf_access_token", path="/") is not None
+    assert client.get_cookie("csrf_refresh_token", path="/") is not None
+
+
+def test_2fa_recovery_code_logs_in_and_is_single_use(app, client):
+    user_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+    recovery_code = confirm_response.get_json()["recovery_codes"][0]
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+        from app.utils.security import get_user_state_marker
+
+        old_state_marker = get_user_state_marker(db.session.get(User, user_id))
+
+    first_recovery_response = client.post(
+        "/api/v1/auth/2fa/recover",
+        json={"username": "alice", "recovery_code": recovery_code.upper()},
+    )
+    second_recovery_response = client.post(
+        "/api/v1/auth/2fa/recover",
+        json={"username": "alice", "recovery_code": recovery_code},
+    )
+
+    assert first_recovery_response.status_code == 200
+    assert first_recovery_response.get_json()["user"]["username"] == "alice"
+    assert second_recovery_response.status_code == 401
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+        from app.utils.security import get_user_state_marker
+
+        assert get_user_state_marker(db.session.get(User, user_id)) != old_state_marker
+
+
+def test_2fa_setup_reuses_pending_secret(app, client):
+    user_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    first_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert first_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        first_secret = db.session.get(User, user_id).totp_secret
+
+    second_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        second_secret = db.session.get(User, user_id).totp_secret
+
+    assert second_response.status_code == 200
+    assert second_response.get_json()["qr_code"] == first_response.get_json()["qr_code"]
+    assert second_secret == first_secret
 
 
 def test_auth_responses_disable_caching(app, client):

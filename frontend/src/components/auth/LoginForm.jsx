@@ -4,13 +4,15 @@ import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../context/LanguageContext';
 
 function LoginForm() {
-  const { login, verify2FA } = useAuth();
+  const { login, verify2FA, recover2FA } = useAuth();
   const { t } = useLanguage();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [twoFactorStep, setTwoFactorStep] = useState(false);
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [tempToken, setTempToken] = useState(null);
   const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [savedUsername, setSavedUsername] = useState('');
   const { register, handleSubmit, formState: { errors } } = useForm();
 
@@ -36,12 +38,26 @@ function LoginForm() {
     setError('');
     setLoading(true);
     try {
-      await verify2FA(tempToken, totpCode);
+      if (useRecoveryCode) {
+        await recover2FA(savedUsername, recoveryCode);
+      } else {
+        await verify2FA(tempToken, totpCode);
+      }
     } catch (err) {
-      setError(err.response?.data?.error || t('login.twoFactorInvalid'));
+      setError(err.response?.data?.error || (useRecoveryCode ? t('login.recoveryInvalid') : t('login.twoFactorInvalid')));
     } finally {
       setLoading(false);
     }
+  };
+
+  const resetTwoFactorStep = () => {
+    setTwoFactorStep(false);
+    setUseRecoveryCode(false);
+    setTempToken(null);
+    setTotpCode('');
+    setRecoveryCode('');
+    setSavedUsername('');
+    setError('');
   };
 
   if (twoFactorStep) {
@@ -56,39 +72,72 @@ function LoginForm() {
 
         <div className="text-center">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">{t('login.twoFactorTitle')}</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">{t('login.twoFactorSubtitle')}</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {useRecoveryCode ? t('login.recoverySubtitle') : t('login.twoFactorSubtitle')}
+          </p>
         </div>
 
-        <div>
-          <label htmlFor="totp_code" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            {t('login.twoFactorCode')}
-          </label>
-          <input
-            id="totp_code"
-            name="otp"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={totpCode}
-            onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 text-center text-2xl tracking-widest"
-            placeholder={t('login.twoFactorCodePlaceholder')}
-            autoFocus
-          />
-        </div>
+        {useRecoveryCode ? (
+          <div>
+            <label htmlFor="recovery_code" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              {t('login.recoveryCode')}
+            </label>
+            <input
+              id="recovery_code"
+              name="one-time-code"
+              type="text"
+              inputMode="text"
+              autoComplete="one-time-code"
+              maxLength={8}
+              value={recoveryCode}
+              onChange={(e) => setRecoveryCode(e.target.value.replace(/[^a-fA-F0-9]/g, '').slice(0, 8).toLowerCase())}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 text-center text-2xl tracking-widest"
+              placeholder={t('login.recoveryCodePlaceholder')}
+              autoFocus
+            />
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="totp_code" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              {t('login.twoFactorCode')}
+            </label>
+            <input
+              id="totp_code"
+              name="otp"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 text-center text-2xl tracking-widest"
+              placeholder={t('login.twoFactorCodePlaceholder')}
+              autoFocus
+            />
+          </div>
+        )}
 
         <button
           type="submit"
-          disabled={loading || totpCode.length !== 6}
+          disabled={loading || (useRecoveryCode ? recoveryCode.length !== 8 : totpCode.length !== 6)}
           className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading ? t('login.twoFactorVerifying') : t('login.twoFactorVerify')}
+          {loading
+            ? useRecoveryCode ? t('login.recoveryVerifying') : t('login.twoFactorVerifying')
+            : useRecoveryCode ? t('login.recoveryVerify') : t('login.twoFactorVerify')}
         </button>
 
         <button
           type="button"
-          onClick={() => { setTwoFactorStep(false); setTempToken(null); setTotpCode(''); setSavedUsername(''); setError(''); }}
+          onClick={() => { setUseRecoveryCode(!useRecoveryCode); setTotpCode(''); setRecoveryCode(''); setError(''); }}
+          className="w-full text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300"
+        >
+          {useRecoveryCode ? t('login.useAuthenticatorCode') : t('login.useRecoveryCode')}
+        </button>
+
+        <button
+          type="button"
+          onClick={resetTwoFactorStep}
           className="w-full text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
         >
           {t('login.twoFactorBack')}

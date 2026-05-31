@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiShield, FiShieldOff } from 'react-icons/fi';
+import { FiCopy, FiShield, FiShieldOff } from 'react-icons/fi';
 import { authAPI } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../context/LanguageContext';
@@ -7,8 +7,9 @@ import { useLanguage } from '../../context/LanguageContext';
 function TwoFactorSetup() {
   const { user, updateUser } = useAuth();
   const { t } = useLanguage();
-  const [step, setStep] = useState('idle'); // idle, setup, disable
+  const [step, setStep] = useState('idle'); // idle, setup, recovery, disable
   const [setupData, setSetupData] = useState(null);
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [totpCode, setTotpCode] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,7 +39,8 @@ function TwoFactorSetup() {
       const { data } = await authAPI.confirmSetup2FA({ totp_code: totpCode });
       updateUser(data.user);
       setSuccess(t('settings.twoFactor.successEnabled'));
-      setStep('idle');
+      setRecoveryCodes(data.recovery_codes || []);
+      setStep('recovery');
       setSetupData(null);
       setTotpCode('');
     } catch (err) {
@@ -69,12 +71,27 @@ function TwoFactorSetup() {
   const handleCancel = () => {
     setStep('idle');
     setSetupData(null);
+    setRecoveryCodes([]);
     setTotpCode('');
     setPassword('');
     setError('');
   };
 
   const isEnabled = user?.totp_enabled;
+
+  const handleCopyRecoveryCodes = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryCodes.join('\n'));
+      setSuccess(t('settings.twoFactor.recoveryCodesCopied'));
+    } catch {
+      setError(t('settings.twoFactor.recoveryCodesCopyError'));
+    }
+  };
+
+  const handleFinishRecoveryCodes = () => {
+    setRecoveryCodes([]);
+    setStep('idle');
+  };
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
@@ -133,7 +150,7 @@ function TwoFactorSetup() {
         </button>
       )}
 
-      {/* Setup step - show QR + secret + verify */}
+      {/* Setup step - show QR + verify */}
       {step === 'setup' && setupData && (
         <div className="space-y-6">
           <div>
@@ -141,13 +158,6 @@ function TwoFactorSetup() {
             <div className="flex justify-center bg-white p-4 rounded-lg inline-block">
               <img src={setupData.qr_code} alt="TOTP QR Code" className="w-48 h-48" />
             </div>
-          </div>
-
-          <div>
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{t('settings.twoFactor.orCopySecret')}</p>
-            <code className="block bg-gray-100 dark:bg-gray-700 px-4 py-3 rounded-lg text-sm font-mono text-gray-900 dark:text-gray-100 select-all break-all">
-              {setupData.secret}
-            </code>
           </div>
 
           <form onSubmit={handleConfirmSetup} className="space-y-4">
@@ -184,6 +194,48 @@ function TwoFactorSetup() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {step === 'recovery' && recoveryCodes.length > 0 && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">
+              {t('settings.twoFactor.recoveryCodesTitle')}
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {t('settings.twoFactor.recoveryCodesDescription')}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {recoveryCodes.map((code) => (
+              <code
+                key={code}
+                className="block bg-gray-100 dark:bg-gray-700 px-3 py-2 rounded-lg text-sm font-mono text-gray-900 dark:text-gray-100 text-center select-all"
+              >
+                {code}
+              </code>
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={handleCopyRecoveryCodes}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              <FiCopy className="h-4 w-4" />
+              {t('settings.twoFactor.copyRecoveryCodes')}
+            </button>
+            <button
+              type="button"
+              onClick={handleFinishRecoveryCodes}
+              className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700"
+            >
+              {t('settings.twoFactor.recoveryCodesDone')}
+            </button>
+          </div>
         </div>
       )}
 
