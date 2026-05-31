@@ -7,7 +7,7 @@ A self-hosted web application to keep track of places and other reviewable items
 ## Features
 
 - **Authentication** - JWT-based login with httpOnly cookie sessions and CSRF protection
-- **Two-factor authentication (2FA)** - TOTP-based with QR code and manual secret key
+- **Two-factor authentication (2FA)** - TOTP-based with QR setup and one-time recovery codes
 - **Places** - Create, search, filter by category, and sort by rating
 - **Content modules** - Review movies, series, books, and videogames, and keep note-based profiles for people in the same privacy-aware workspace
 - **Place ownership** - Track place creators, admin can reassign ownership
@@ -16,17 +16,17 @@ A self-hosted web application to keep track of places and other reviewable items
 - **Privacy-aware defaults** - Reviews for private places are auto-marked as private, inherit the place allowlist by default, and still support explicit review-level sharing overrides when needed
 - **Photos** - Upload up to 5 photos per review with automatic thumbnail generation
 - **Unsaved changes protection** - Navigation guards warn before losing unsaved work in review and place forms (in-app navigation, browser close, and back/forward)
-- **Admin panel** - User management, password reset, and general statistics
+- **Admin panel** - User management, password-policy-aware resets, and general statistics
 - **Personal dashboard** - Your stats, recent reviews, and top-rated content across enabled modules
 - **Settings** - Change username, password, enable/disable 2FA, and delete account
-- **Version badge** - Displays app version in navbar (baked at Docker build time)
+- **Version badge** - Displays app version in the footer (baked at Docker build time)
 - **People notes** - Store relevant information and free-form notes about people
 - **World map** - Optional interactive map showing all your visited places (configurable via `ENABLE_MAP` and shown only when `ENABLE_PLACES=true`), with address geocoding via Nominatim so you don't need to enter coordinates manually
 - **Module toggles** - Enable or disable places, movies, series, books, videogames, and people independently through Compose/env flags
 - **Dark mode** - Toggle between light and dark themes
 - **Multi-language** - Spanish and English with automatic browser detection
 - **Responsive** - Mobile-friendly with hamburger menu navigation
-- **Security hardened** - CSP headers, magic bytes image validation, decompression bomb protection, timing-safe login, cookie-based auth with CSRF protection, Redis-backed auth rate limiting in Docker, and token invalidation after account changes
+- **Security hardened** - CSP headers, magic bytes image validation, decompression bomb protection, timing-safe login and 2FA recovery checks, cookie-based auth with CSRF protection, Redis-backed auth rate limiting in Docker, JSON payload shape validation, and token invalidation after account or 2FA recovery-code changes
 
 ## Tech Stack
 
@@ -93,7 +93,7 @@ All configuration is done through the `.env` file. See [.env.example](.env.examp
 | `SECRET_KEY`              |                                  | Any long random secret string                               | Flask secret key                                                                |
 | `JWT_SECRET_KEY`          |                                  | Any long random secret string different from `SECRET_KEY`   | JWT signing secret                                                              |
 | `ADMIN_USERNAME`          | `admin`                          | Any non-empty username                                      | Admin username                                                                  |
-| `ADMIN_PASSWORD`          |                                  | Any strong password string                                  | Password for the admin user                                                     |
+| `ADMIN_PASSWORD`          |                                  | Any strong password string                                  | Password for the admin user. App-created/reset passwords require uppercase, lowercase, number, and special character |
 | `DATABASE_URL`            | `sqlite:////app/data/reviews.db` | Any valid SQLAlchemy connection string                      | Database connection                                                             |
 | `UPLOAD_FOLDER`           | `/app/uploads`                   | Any writable absolute path inside the backend container     | Upload directory                                                                |
 | `MAX_CONTENT_LENGTH`      | `52428800`                       | Any positive integer in bytes                               | Max upload size in bytes (50 MB by default)                                     |
@@ -109,7 +109,7 @@ All configuration is done through the `.env` file. See [.env.example](.env.examp
 | `APP_PORT`                | `8090`                           | Any free host port, e.g. `80`, `443`, `8090`                | Port for the production stack (`docker-compose.yml`)                            |
 | `APP_DEV_PORT`            | `8091`                           | Any free host port different from `APP_PORT`                | Port for the dev stack (`docker-compose.dev.yml`)                               |
 | `IMAGE_TAG`               | `latest`                         | Docker image tag such as `latest`, `1.4.1`                  | Docker image tag for the production stack                                       |
-| `APP_VERSION`             | `dev`                            | Tag-like string such as `v1.6.0-rc1`                        | Local backend build version for the navbar badge                                |
+| `APP_VERSION`             | `dev`                            | Tag-like string such as `v1.6.0-rc1`                        | Local backend build version for the footer badge                                |
 | `VITE_API_URL`            | `/api/v1`                        | Relative path or absolute URL                               | Frontend API base URL                                                           |
 | `ENABLE_MAP`              | `true`                           | `true`, `false`                                             | Enable the world map page (Leaflet + OpenStreetMap)                             |
 | `ENABLE_PLACES`           | `true`                           | `true`, `false`                                             | Enable the places section and backend access; the map also requires this        |
@@ -251,25 +251,39 @@ To expose Recalled with a custom domain and HTTPS, place a reverse proxy in fron
 
 ## Testing
 
-Backend automated tests are available and can be run locally with:
+Backend automated tests are available and should be run through the backend Docker image so dependency versions match the app runtime:
 
 ```bash
-cd backend
-pytest tests -q
+SECRET_KEY=test-secret-key-0123456789abcdef0123456789abcdef \
+JWT_SECRET_KEY=test-jwt-secret-0123456789abcdef0123456789abcdef \
+ADMIN_PASSWORD='AdminPassword123!' \
+JWT_COOKIE_SECURE=false \
+CORS_ORIGINS=http://localhost \
+docker compose -f docker-compose.dev.yml build backend
+
+SECRET_KEY=test-secret-key-0123456789abcdef0123456789abcdef \
+JWT_SECRET_KEY=test-jwt-secret-0123456789abcdef0123456789abcdef \
+ADMIN_PASSWORD='AdminPassword123!' \
+JWT_COOKIE_SECURE=false \
+CORS_ORIGINS=http://localhost \
+docker compose -f docker-compose.dev.yml run --rm --no-deps backend python -m pytest tests -q
 ```
 
-For frontend changes, the project currently relies on manual verification. At minimum, validate the production bundle after UI changes with:
+For frontend changes, the project currently relies on manual verification. At minimum, validate the production bundle through Docker after UI changes with:
 
 ```bash
-cd frontend
-npm run build
+SECRET_KEY=test-secret-key-0123456789abcdef0123456789abcdef \
+JWT_SECRET_KEY=test-jwt-secret-0123456789abcdef0123456789abcdef \
+ADMIN_PASSWORD='AdminPassword123!' \
+VITE_API_URL=/api/v1 \
+docker compose -f docker-compose.dev.yml build frontend
 ```
 
 Map, geocoding, auth, and upload flows should still be smoke-tested in the dev stack because there is no automated frontend test suite yet.
 
 ## API Endpoints
 
-- **Auth**: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`
+- **Auth**: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/2fa/setup`, `POST /api/v1/auth/2fa/confirm-setup`, `POST /api/v1/auth/2fa/verify`, `POST /api/v1/auth/2fa/recover`, `POST /api/v1/auth/2fa/disable`
 - **Users**: `GET /api/v1/users` (admin only), `POST /api/v1/users` (admin only), `GET /api/v1/users/:id`, `PUT /api/v1/users/:id`, `DELETE /api/v1/users/:id` (admin only), `POST /api/v1/users/:id/reset-password` (admin only)
 - **Places / content items**: `GET /api/v1/places`, `POST /api/v1/places`, `GET /api/v1/places/:id`, `PUT /api/v1/places/:id`, `DELETE /api/v1/places/:id` (`content_type` distinguishes places, movies, series, books, videogames, and people)
 - **Reviews**: `GET /api/v1/reviews`, `POST /api/v1/reviews`, `GET /api/v1/reviews/:id`, `PUT /api/v1/reviews/:id`, `DELETE /api/v1/reviews/:id`
