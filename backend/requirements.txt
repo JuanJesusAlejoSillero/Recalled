@@ -9,7 +9,7 @@ Werkzeug==3.1.8
 
 # Database and ORM
 Flask-SQLAlchemy==3.1.1
-SQLAlchemy==2.0.49
+SQLAlchemy==2.0.50
 
 # Database migrations
 Flask-Migrate==4.1.0
@@ -24,7 +24,7 @@ qrcode==8.2
 
 # CORS
 Flask-CORS==6.0.2
-redis==7.4.0
+redis==8.0.0
 
 # Validation and serialization
 marshmallow==4.3.0
@@ -52,7 +52,7 @@ pytest-cov==7.1.0
 
 # Linting and formatting (optional, for development)
 flake8==7.3.0
-black==26.5.0
+black==26.5.1
 
 # Fake data generation for testing (optional)
-Faker==40.18.0
+Faker==40.19.1
