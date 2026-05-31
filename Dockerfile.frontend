@@ -5,17 +5,20 @@ FROM node:24-alpine AS builder
 
 WORKDIR /app
 
+# Install pnpm globally
+RUN npm install -g pnpm
+
 # Copy dependency files
 COPY frontend/package*.json ./
 
 # Install dependencies
-RUN npm install --package-lock-only && npm ci
+RUN pnpm install --lockfile-only --prod
 
 # Copy source code
 COPY frontend/ .
 
 # Production build
-RUN npm run build
+RUN pnpm run build
 
 # Stage 2: Nginx runtime
 FROM nginx:alpine
