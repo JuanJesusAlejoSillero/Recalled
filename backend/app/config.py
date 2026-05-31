@@ -93,6 +93,8 @@ class Config:
     JWT_REFRESH_COOKIE_PATH = "/api/v1/auth/refresh"
     JWT_ACCESS_CSRF_COOKIE_PATH = "/"
     JWT_REFRESH_CSRF_COOKIE_PATH = "/"
+    JWT_ALGORITHM = "HS256"
+    JWT_DECODE_ALGORITHMS = ["HS256"]
 
     # Auth hardening
     AUTH_LOGIN_RATE_LIMIT = os.environ.get("AUTH_LOGIN_RATE_LIMIT", "5/minute")
