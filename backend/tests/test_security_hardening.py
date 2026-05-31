@@ -1113,6 +1113,9 @@ def test_2fa_recovery_code_logs_in_and_is_single_use(app, client):
     )
     assert confirm_response.status_code == 200
     recovery_code = confirm_response.get_json()["recovery_codes"][0]
+    login_response = _login(client, "alice")
+    assert login_response.status_code == 200
+    temp_token = login_response.get_json()["temp_token"]
 
     with app.app_context():
         from app import db
@@ -1123,11 +1126,19 @@ def test_2fa_recovery_code_logs_in_and_is_single_use(app, client):
 
     first_recovery_response = client.post(
         "/api/v1/auth/2fa/recover",
-        json={"username": "alice", "recovery_code": recovery_code.upper()},
+        json={
+            "username": "alice",
+            "temp_token": temp_token,
+            "recovery_code": recovery_code.upper(),
+        },
     )
     second_recovery_response = client.post(
         "/api/v1/auth/2fa/recover",
-        json={"username": "alice", "recovery_code": recovery_code},
+        json={
+            "username": "alice",
+            "temp_token": temp_token,
+            "recovery_code": recovery_code,
+        },
     )
 
     assert first_recovery_response.status_code == 200
@@ -1140,6 +1151,80 @@ def test_2fa_recovery_code_logs_in_and_is_single_use(app, client):
         from app.utils.security import get_user_state_marker
 
         assert get_user_state_marker(db.session.get(User, user_id)) != old_state_marker
+
+
+def test_2fa_recovery_code_requires_pending_temp_token(app, client):
+    _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = User.query.filter_by(username="alice").first()
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+    recovery_code = confirm_response.get_json()["recovery_codes"][0]
+
+    missing_token_response = client.post(
+        "/api/v1/auth/2fa/recover",
+        json={"username": "alice", "recovery_code": recovery_code},
+    )
+
+    assert missing_token_response.status_code == 400
+    assert missing_token_response.get_json()["error"] == "Validation error"
+    assert "temp_token" in missing_token_response.get_json()["details"]
+
+
+def test_2fa_recovery_code_rate_limit_applies_per_user_across_ips(app, client):
+    _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = User.query.filter_by(username="alice").first()
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+
+    login_response = _login(client, "alice")
+    assert login_response.status_code == 200
+    temp_token = login_response.get_json()["temp_token"]
+
+    response_statuses = []
+    for index in range(4):
+        response = client.post(
+            "/api/v1/auth/2fa/recover",
+            json={
+                "username": "alice",
+                "temp_token": temp_token,
+                "recovery_code": "deadbeef",
+            },
+            environ_overrides={"REMOTE_ADDR": f"10.0.0.{index + 1}"},
+        )
+        response_statuses.append(response.status_code)
+
+    assert response_statuses[:3] == [401, 401, 401]
+    assert response_statuses[3] == 429
 
 
 def test_2fa_setup_reuses_pending_secret(app, client):

@@ -95,6 +95,7 @@ class TotpRecoverySchema(Schema):
     """Schema for 2FA recovery code authentication."""
 
     username = fields.Str(required=True)
+    temp_token = fields.Str(required=True)
     recovery_code = fields.Str(
         required=True,
         validate=validate.Regexp(

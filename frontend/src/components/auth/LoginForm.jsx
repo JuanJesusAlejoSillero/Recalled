@@ -39,7 +39,7 @@ function LoginForm() {
     setLoading(true);
     try {
       if (useRecoveryCode) {
-        await recover2FA(savedUsername, recoveryCode);
+        await recover2FA(savedUsername, tempToken, recoveryCode);
       } else {
         await verify2FA(tempToken, totpCode);
       }

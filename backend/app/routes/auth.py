@@ -9,7 +9,7 @@ from datetime import timedelta
 import bcrypt
 import pyotp
 import qrcode
-from flask import Blueprint, current_app, jsonify
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     decode_token,
@@ -60,6 +60,14 @@ def _verify_totp_strict(user, code):
 _DUMMY_HASH = bcrypt.hashpw(b"dummy", bcrypt.gensalt(rounds=12)).decode("utf-8")
 _DUMMY_RECOVERY_HASH = bcrypt.hashpw(b"00000000", bcrypt.gensalt(rounds=10)).decode("utf-8")
 _RECOVERY_CODE_SLOTS = 8
+_RECOVERY_RATE_LIMIT = "3/minute"
+
+
+def _recovery_limit_by_username():
+    """Rate limit recovery-code attempts per username as well as per IP."""
+    payload = request.get_json(silent=True) or {}
+    username = str(payload.get("username", "")).strip().lower()
+    return f"2fa-recovery:{username or 'unknown'}"
 
 
 @auth_bp.route("/login", methods=["POST"])
@@ -265,15 +273,33 @@ def verify_2fa(validated_data):
 
 
 @auth_bp.route("/2fa/recover", methods=["POST"])
-@limiter.limit("3/minute")
+@limiter.limit(_RECOVERY_RATE_LIMIT, key_func=_recovery_limit_by_username)
+@limiter.limit(_RECOVERY_RATE_LIMIT)
 @validate_json(TotpRecoverySchema)
 def recover_2fa(validated_data):
     """Authenticate using a recovery code when TOTP is unavailable."""
-    user = User.query.filter_by(username=validated_data["username"]).first()
     import bcrypt as _bcrypt
 
+    try:
+        token_data = decode_token(validated_data["temp_token"])
+    except Exception:
+        return jsonify({"error": "Invalid or expired token"}), 401
+
+    if token_data.get("purpose") != "2fa_pending":
+        return jsonify({"error": "Invalid token"}), 401
+
+    try:
+        user_id = int(token_data["sub"])
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid token"}), 401
+
+    user = db.session.get(User, user_id)
+    expected_username = validated_data["username"].strip().lower()
+    if not user or not user.totp_enabled or user.username.lower() != expected_username:
+        return jsonify({"error": "Invalid credentials"}), 401
+
     input_code = validated_data["recovery_code"].lower().encode("utf-8")
-    stored_hashes = list(user.recovery_codes or []) if user and user.totp_enabled else []
+    stored_hashes = list(user.recovery_codes or [])
     hashes_to_check = stored_hashes[:_RECOVERY_CODE_SLOTS]
     hashes_to_check.extend([_DUMMY_RECOVERY_HASH] * (_RECOVERY_CODE_SLOTS - len(hashes_to_check)))
 
@@ -282,7 +308,7 @@ def recover_2fa(validated_data):
         if _bcrypt.checkpw(input_code, hashed.encode("utf-8")) and index < len(stored_hashes):
             matched_index = index
 
-    if not user or not user.totp_enabled or matched_index is None:
+    if matched_index is None:
         return jsonify({"error": "Invalid credentials"}), 401
 
     remaining = list(stored_hashes)

@@ -38,8 +38,12 @@ const useAuthStore = create((set, get) => ({
     return data.user;
   },
 
-  recover2FA: async (username, recoveryCode) => {
-    const { data } = await authAPI.recover2FA({ username, recovery_code: recoveryCode });
+  recover2FA: async (username, tempToken, recoveryCode) => {
+    const { data } = await authAPI.recover2FA({
+      username,
+      temp_token: tempToken,
+      recovery_code: recoveryCode,
+    });
     set({ user: data.user });
     return data.user;
   },
