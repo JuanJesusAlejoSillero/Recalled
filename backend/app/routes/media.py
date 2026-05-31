@@ -10,7 +10,7 @@ import os
 from flask import Blueprint, current_app, send_from_directory
 from flask_jwt_extended import jwt_required
 
-from app import db
+from app import db, limiter
 from app.middleware.auth import get_current_user
 from app.models.photo import ReviewPhoto
 from app.utils.visibility import can_view_review
@@ -25,6 +25,7 @@ def _can_view_photo(photo, current_user) -> bool:
 
 
 @media_bp.route("/photos/<filename>")
+@limiter.limit("60/minute", override_defaults=True)
 @jwt_required()
 def serve_photo(filename):
     """Serve a full-size photo after checking visibility."""
@@ -41,6 +42,7 @@ def serve_photo(filename):
 
 
 @media_bp.route("/photos/thumbnails/<filename>")
+@limiter.limit("60/minute", override_defaults=True)
 @jwt_required()
 def serve_thumbnail(filename):
     """Serve a thumbnail after checking visibility."""
