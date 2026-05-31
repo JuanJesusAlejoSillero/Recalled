@@ -7,7 +7,7 @@ A self-hosted web application to keep track of places and other reviewable items
 ## Features
 
 - **Authentication** - JWT-based login with httpOnly cookie sessions and CSRF protection
-- **Two-factor authentication (2FA)** - TOTP-based with QR setup and one-time recovery codes
+- **Two-factor authentication (2FA)** - TOTP-based with QR setup, optional manual entry key, and one-time recovery codes
 - **Places** - Create, search, filter by category, and sort by rating
 - **Content modules** - Review movies, series, books, and videogames, and keep note-based profiles for people in the same privacy-aware workspace
 - **Place ownership** - Track place creators, admin can reassign ownership
@@ -16,7 +16,7 @@ A self-hosted web application to keep track of places and other reviewable items
 - **Privacy-aware defaults** - Reviews for private places are auto-marked as private, inherit the place allowlist by default, and still support explicit review-level sharing overrides when needed
 - **Photos** - Upload up to 5 photos per review with automatic thumbnail generation
 - **Unsaved changes protection** - Navigation guards warn before losing unsaved work in review and place forms (in-app navigation, browser close, and back/forward)
-- **Admin panel** - User management, password-policy-aware resets, and general statistics
+- **Admin panel** - User management, password-policy-aware resets that clear the target user's current 2FA setup and recovery codes, and general statistics
 - **Personal dashboard** - Your stats, recent reviews, and top-rated content across enabled modules
 - **Settings** - Change username, password, enable/disable 2FA, and delete account
 - **Version badge** - Displays app version in the footer (baked at Docker build time)
@@ -284,7 +284,7 @@ Map, geocoding, auth, and upload flows should still be smoke-tested in the dev s
 ## API Endpoints
 
 - **Auth**: `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/2fa/setup`, `POST /api/v1/auth/2fa/confirm-setup`, `POST /api/v1/auth/2fa/verify`, `POST /api/v1/auth/2fa/recover`, `POST /api/v1/auth/2fa/disable`
-- **Users**: `GET /api/v1/users` (admin only), `POST /api/v1/users` (admin only), `GET /api/v1/users/:id`, `PUT /api/v1/users/:id`, `DELETE /api/v1/users/:id` (admin only), `POST /api/v1/users/:id/reset-password` (admin only)
+- **Users**: `GET /api/v1/users` (admin only), `POST /api/v1/users` (admin only), `GET /api/v1/users/:id`, `PUT /api/v1/users/:id`, `DELETE /api/v1/users/:id` (admin only), `POST /api/v1/users/:id/reset-password` (admin only, returns the new password once and clears the target user's current 2FA setup and recovery codes)
 - **Places / content items**: `GET /api/v1/places`, `POST /api/v1/places`, `GET /api/v1/places/:id`, `PUT /api/v1/places/:id`, `DELETE /api/v1/places/:id` (`content_type` distinguishes places, movies, series, books, videogames, and people)
 - **Reviews**: `GET /api/v1/reviews`, `POST /api/v1/reviews`, `GET /api/v1/reviews/:id`, `PUT /api/v1/reviews/:id`, `DELETE /api/v1/reviews/:id`
 - **Photos**: `POST /api/v1/reviews/:id/photos`, `DELETE /api/v1/reviews/:id/photos/:photoId`

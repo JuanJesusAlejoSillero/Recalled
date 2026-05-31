@@ -54,6 +54,47 @@ export function getDateInputPlaceholder(localeOrLanguage = 'es') {
   return getDateConfig(localeOrLanguage).placeholder;
 }
 
+export async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (!value) {
+    throw new Error('No text to copy');
+  }
+
+  const canUseNavigatorClipboard = typeof navigator !== 'undefined'
+    && Boolean(navigator.clipboard?.writeText)
+    && typeof window !== 'undefined'
+    && Boolean(window.isSecureContext);
+
+  if (canUseNavigatorClipboard) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+
+  if (typeof document === 'undefined' || !document.body) {
+    throw new Error('Clipboard API unavailable');
+  }
+
+  const textArea = document.createElement('textarea');
+  textArea.value = value;
+  textArea.setAttribute('readonly', '');
+  textArea.style.position = 'fixed';
+  textArea.style.opacity = '0';
+  textArea.style.left = '-9999px';
+  textArea.style.top = '0';
+
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+  textArea.setSelectionRange(0, textArea.value.length);
+
+  const copied = document.execCommand('copy');
+  document.body.removeChild(textArea);
+
+  if (!copied) {
+    throw new Error('Copy command failed');
+  }
+}
+
 /**
  * Format a date string according to the app language.
  */

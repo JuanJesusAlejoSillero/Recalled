@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { FiTrash2, FiShield, FiUser, FiKey } from 'react-icons/fi';
 import { usersAPI } from '../../services/api';
 import CreateUserForm from './CreateUserForm';
-import { formatDate } from '../../utils/helpers';
+import { copyTextToClipboard, formatDate } from '../../utils/helpers';
 import { useLanguage } from '../../context/LanguageContext';
 
 const PASSWORD_COMPLEXITY_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=~`\[\]\\/]).+$/;
@@ -96,19 +96,11 @@ function UserManagement() {
   const handleCopyPassword = async () => {
     if (resetResult?.new_password) {
       try {
-        await navigator.clipboard.writeText(resetResult.new_password);
+        await copyTextToClipboard(resetResult.new_password);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       } catch {
-        // Fallback
-        const textArea = document.createElement('textarea');
-        textArea.value = resetResult.new_password;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textArea);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        setCopied(false);
       }
     }
   };

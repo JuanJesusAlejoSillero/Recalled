@@ -224,11 +224,11 @@ def reset_password(user_id, validated_data):
 
     user.set_password(new_password)
 
-    # Disable 2FA if enabled — user lost access to authenticator app
-    if user.totp_enabled:
-        user.totp_secret = None
-        user.totp_enabled = False
-        user.totp_last_counter = None
+    # Reset any configured or pending 2FA state after an admin password reset.
+    user.totp_secret = None
+    user.totp_enabled = False
+    user.totp_last_counter = None
+    user.recovery_codes = None
 
     db.session.commit()
 

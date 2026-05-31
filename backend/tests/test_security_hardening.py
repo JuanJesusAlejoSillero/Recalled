@@ -914,6 +914,50 @@ def test_admin_manual_reset_password_uses_complexity_policy(app, client):
     assert response.get_json()["error"] == "Validation error"
 
 
+def test_admin_reset_password_clears_user_2fa_state(app, client):
+    _create_user(app, "admin", is_admin=True)
+    bob_id = _create_user(app, "bob")
+
+    _login_session(client, "bob")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        totp_code = pyotp.TOTP(db.session.get(User, bob_id).totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+
+    assert confirm_response.status_code == 200
+    assert confirm_response.get_json()["recovery_codes"]
+
+    _login_session(client, "admin")
+    reset_response = client.post(
+        f"/api/v1/users/{bob_id}/reset-password",
+        json={"generate": True},
+        headers=_csrf_headers(client),
+    )
+
+    assert reset_response.status_code == 200
+    assert reset_response.get_json()["user"]["totp_enabled"] is False
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, bob_id)
+        assert user.totp_secret is None
+        assert user.totp_enabled is False
+        assert user.totp_last_counter is None
+        assert user.recovery_codes is None
+
+
 def test_expired_access_token_keeps_refresh_cookie_available(app, client):
     _create_user(app, "alice")
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(seconds=1)
@@ -1011,17 +1055,24 @@ def test_review_photo_limit_is_enforced_in_backend(app, client):
 
 
 def test_starting_2fa_setup_keeps_session_valid(app, client):
-    _create_user(app, "alice")
+    user_id = _create_user(app, "alice")
 
     _login_session(client, "alice")
     setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
     me_response = client.get("/api/v1/auth/me")
+    setup_data = setup_response.get_json()
 
     assert setup_response.status_code == 200
-    assert "secret" not in setup_response.get_json()
-    assert "qr_code" in setup_response.get_json()
+    assert "qr_code" in setup_data
+    assert setup_data["secret"]
     assert me_response.status_code == 200
     assert me_response.get_json()["username"] == "alice"
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        assert setup_data["secret"] == db.session.get(User, user_id).totp_secret
 
 
 def test_version_endpoint_is_public(app, client):
@@ -1114,6 +1165,7 @@ def test_2fa_setup_reuses_pending_secret(app, client):
 
     assert second_response.status_code == 200
     assert second_response.get_json()["qr_code"] == first_response.get_json()["qr_code"]
+    assert second_response.get_json()["secret"] == first_response.get_json()["secret"]
     assert second_secret == first_secret
 
 

@@ -132,7 +132,7 @@ def logout():
 @jwt_required()
 @limiter.limit("5/minute")
 def setup_2fa():
-    """Generate a TOTP secret and return QR code for setup."""
+    """Generate a TOTP secret and return QR code plus manual entry key."""
     user_id = get_jwt_identity()
     user = db.session.get(User, int(user_id))
     if not user:
@@ -158,6 +158,7 @@ def setup_2fa():
 
     return jsonify({
         "qr_code": f"data:image/png;base64,{qr_base64}",
+        "secret": secret,
     }), 200
 
 

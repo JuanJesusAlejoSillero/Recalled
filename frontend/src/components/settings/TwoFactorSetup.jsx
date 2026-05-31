@@ -3,6 +3,11 @@ import { FiCopy, FiShield, FiShieldOff } from 'react-icons/fi';
 import { authAPI } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../context/LanguageContext';
+import { copyTextToClipboard } from '../../utils/helpers';
+
+function formatTotpSecret(secret) {
+  return String(secret || '').match(/.{1,4}/g)?.join(' ') || '';
+}
 
 function TwoFactorSetup() {
   const { user, updateUser } = useAuth();
@@ -81,10 +86,21 @@ function TwoFactorSetup() {
 
   const handleCopyRecoveryCodes = async () => {
     try {
-      await navigator.clipboard.writeText(recoveryCodes.join('\n'));
+      await copyTextToClipboard(recoveryCodes.join('\n'));
+      setError('');
       setSuccess(t('settings.twoFactor.recoveryCodesCopied'));
     } catch {
       setError(t('settings.twoFactor.recoveryCodesCopyError'));
+    }
+  };
+
+  const handleCopySetupSecret = async () => {
+    try {
+      await copyTextToClipboard(setupData?.secret || '');
+      setError('');
+      setSuccess(t('settings.twoFactor.setupCodeCopied'));
+    } catch {
+      setError(t('settings.twoFactor.setupCodeCopyError'));
     }
   };
 
@@ -159,6 +175,32 @@ function TwoFactorSetup() {
               <img src={setupData.qr_code} alt="TOTP QR Code" className="w-48 h-48" />
             </div>
           </div>
+
+          {setupData.secret && (
+            <details className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-4">
+              <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+                {t('settings.twoFactor.manualSetupToggle')}
+              </summary>
+              <div className="mt-3 space-y-3">
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  {t('settings.twoFactor.manualSetupDescription')}
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+                  <code className="block flex-1 break-all bg-white dark:bg-gray-800 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-mono text-gray-900 dark:text-gray-100">
+                    {formatTotpSecret(setupData.secret)}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopySetupSecret}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  >
+                    <FiCopy className="h-4 w-4" />
+                    {t('settings.twoFactor.copySetupCode')}
+                  </button>
+                </div>
+              </div>
+            </details>
+          )}
 
           <form onSubmit={handleConfirmSetup} className="space-y-4">
             <div>
