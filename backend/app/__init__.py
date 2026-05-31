@@ -85,6 +85,12 @@ def create_app():
     def uploaded_file(filename):
         return jsonify({"error": "Not found"}), 404
 
+    @app.after_request
+    def add_security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
     @app.errorhandler(429)
     def ratelimit_handler(error):
         return {"error": "Rate limit exceeded"}, 429
