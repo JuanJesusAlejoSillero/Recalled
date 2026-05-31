@@ -13,6 +13,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     decode_token,
+    get_jwt,
     get_jwt_identity,
     jwt_required,
 )
@@ -70,6 +71,13 @@ def _recovery_limit_by_username():
     return f"2fa-recovery:{username or 'unknown'}"
 
 
+def _serialize_auth_user(user, recovery_authenticated: bool = False):
+    """Return the auth user payload augmented with session-level auth state."""
+    user_data = user.to_dict()
+    user_data["recovery_authenticated"] = bool(recovery_authenticated)
+    return user_data
+
+
 @auth_bp.route("/login", methods=["POST"])
 @limiter.limit(lambda: current_app.config["AUTH_LOGIN_RATE_LIMIT"])
 @validate_json(LoginSchema)
@@ -93,7 +101,7 @@ def login(validated_data):
         )
         return jsonify({"2fa_required": True, "temp_token": temp_token}), 200
 
-    response = jsonify({"user": user.to_dict()})
+    response = jsonify({"user": _serialize_auth_user(user)})
     return set_auth_cookies(response, user)
 
 
@@ -103,12 +111,16 @@ def login(validated_data):
 def refresh():
     """Refresh an access token."""
     user_id = get_jwt_identity()
+    jwt_payload = get_jwt()
     user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({"error": "Token no longer valid"}), 401
 
     response = jsonify({"message": "Session refreshed"})
-    return set_auth_cookies(response, user, include_refresh=False)
+    extra_claims = None
+    if jwt_payload.get("recovery_authenticated"):
+        extra_claims = {"recovery_authenticated": True}
+    return set_auth_cookies(response, user, include_refresh=False, extra_claims=extra_claims)
 
 
 @auth_bp.route("/me", methods=["GET"])
@@ -116,10 +128,11 @@ def refresh():
 def me():
     """Get the current authenticated user."""
     user_id = get_jwt_identity()
+    jwt_payload = get_jwt()
     user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({"error": "User not found"}), 404
-    return jsonify(user.to_dict()), 200
+    return jsonify(_serialize_auth_user(user, bool(jwt_payload.get("recovery_authenticated")))), 200
 
 
 @auth_bp.route("/logout", methods=["POST"])
@@ -210,7 +223,7 @@ def confirm_2fa_setup(validated_data):
     response = jsonify({
         "message": "2FA enabled successfully",
         "recovery_codes": recovery_codes_plain,
-        "user": user.to_dict(),
+        "user": _serialize_auth_user(user),
     })
     return set_auth_cookies(response, user)
 
@@ -222,6 +235,7 @@ def confirm_2fa_setup(validated_data):
 def disable_2fa(validated_data):
     """Disable 2FA for the current user."""
     user_id = get_jwt_identity()
+    jwt_payload = get_jwt()
     user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({"error": "User not found"}), 404
@@ -229,19 +243,31 @@ def disable_2fa(validated_data):
     if not user.totp_enabled:
         return jsonify({"error": "2FA is not enabled"}), 400
 
+    recovery_authenticated = bool(jwt_payload.get("recovery_authenticated"))
     password_valid = user.check_password(validated_data["password"])
-    totp_valid = _verify_totp_strict(user, validated_data["totp_code"])
+    if not password_valid:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    if recovery_authenticated:
+        totp_valid = True
+    else:
+        totp_code = validated_data.get("totp_code")
+        if not totp_code:
+            return jsonify({"error": "TOTP code required"}), 400
+        totp_valid = _verify_totp_strict(user, totp_code)
+
     if not password_valid or not totp_valid:
         return jsonify({"error": "Invalid credentials"}), 401
 
     user.totp_secret = None
     user.totp_enabled = False
     user.totp_last_counter = None
+    user.recovery_codes = None
     db.session.commit()
 
     response = jsonify({
         "message": "2FA disabled successfully",
-        "user": user.to_dict(),
+        "user": _serialize_auth_user(user),
     })
     return set_auth_cookies(response, user)
 
@@ -268,7 +294,7 @@ def verify_2fa(validated_data):
 
     db.session.commit()
 
-    response = jsonify({"user": user.to_dict()})
+    response = jsonify({"user": _serialize_auth_user(user)})
     return set_auth_cookies(response, user)
 
 
@@ -316,8 +342,8 @@ def recover_2fa(validated_data):
     user.recovery_codes = remaining
     db.session.commit()
 
-    response = jsonify({"user": user.to_dict()})
-    return set_auth_cookies(response, user)
+    response = jsonify({"user": _serialize_auth_user(user, recovery_authenticated=True)})
+    return set_auth_cookies(response, user, extra_claims={"recovery_authenticated": True})
 
 
 # ----- Account management -----

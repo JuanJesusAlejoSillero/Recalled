@@ -86,7 +86,8 @@ class TotpDisableSchema(Schema):
 
     password = fields.Str(required=True)
     totp_code = fields.Str(
-        required=True,
+        required=False,
+        allow_none=True,
         validate=validate.Regexp(r"^\d{6}$", error="Must be a 6-digit code"),
     )
 

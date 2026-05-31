@@ -1143,6 +1143,7 @@ def test_2fa_recovery_code_logs_in_and_is_single_use(app, client):
 
     assert first_recovery_response.status_code == 200
     assert first_recovery_response.get_json()["user"]["username"] == "alice"
+    assert first_recovery_response.get_json()["user"]["recovery_authenticated"] is True
     assert second_recovery_response.status_code == 401
 
     with app.app_context():
@@ -1225,6 +1226,105 @@ def test_2fa_recovery_code_rate_limit_applies_per_user_across_ips(app, client):
 
     assert response_statuses[:3] == [401, 401, 401]
     assert response_statuses[3] == 429
+
+
+def test_recovery_authenticated_session_can_disable_2fa_without_totp_code(app, client):
+    user_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+    recovery_code = confirm_response.get_json()["recovery_codes"][0]
+
+    login_response = _login(client, "alice")
+    assert login_response.status_code == 200
+    temp_token = login_response.get_json()["temp_token"]
+
+    recovery_response = client.post(
+        "/api/v1/auth/2fa/recover",
+        json={
+            "username": "alice",
+            "temp_token": temp_token,
+            "recovery_code": recovery_code,
+        },
+    )
+    assert recovery_response.status_code == 200
+    assert recovery_response.get_json()["user"]["recovery_authenticated"] is True
+
+    refresh_response = client.post(
+        "/api/v1/auth/refresh",
+        headers=_csrf_headers(client, refresh=True),
+    )
+    assert refresh_response.status_code == 200
+
+    me_response = client.get("/api/v1/auth/me")
+    assert me_response.status_code == 200
+    assert me_response.get_json()["recovery_authenticated"] is True
+
+    disable_response = client.post(
+        "/api/v1/auth/2fa/disable",
+        json={"password": "Password123!"},
+        headers=_csrf_headers(client),
+    )
+
+    assert disable_response.status_code == 200
+    assert disable_response.get_json()["user"]["totp_enabled"] is False
+    assert disable_response.get_json()["user"]["recovery_authenticated"] is False
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        assert user.totp_secret is None
+        assert user.totp_enabled is False
+        assert user.totp_last_counter is None
+        assert user.recovery_codes is None
+
+
+def test_normal_session_still_requires_totp_code_to_disable_2fa(app, client):
+    user_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+
+    disable_response = client.post(
+        "/api/v1/auth/2fa/disable",
+        json={"password": "Password123!"},
+        headers=_csrf_headers(client),
+    )
+
+    assert disable_response.status_code == 400
+    assert disable_response.get_json()["error"] == "TOTP code required"
 
 
 def test_2fa_setup_reuses_pending_secret(app, client):

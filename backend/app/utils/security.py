@@ -62,9 +62,11 @@ def build_token_claims(user, purpose: str | None = None) -> dict:
     return claims
 
 
-def set_auth_cookies(response, user, include_refresh: bool = True):
+def set_auth_cookies(response, user, include_refresh: bool = True, extra_claims: dict | None = None):
     """Attach fresh JWT cookies for the given user to the response."""
     claims = build_token_claims(user)
+    if extra_claims:
+        claims.update(extra_claims)
     access_token = create_access_token(identity=str(user.id), additional_claims=claims)
     set_access_cookies(response, access_token)
     if include_refresh:
