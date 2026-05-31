@@ -17,6 +17,8 @@ def validate_json(schema_cls):
             json_data = request.get_json(silent=True)
             if json_data is None:
                 return jsonify({"error": "Request body must be valid JSON"}), 400
+            if not isinstance(json_data, dict):
+                return jsonify({"error": "Request body must be a JSON object"}), 400
             try:
                 schema = schema_cls()
                 validated_data = schema.load(json_data)

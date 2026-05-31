@@ -989,6 +989,13 @@ def test_auth_responses_disable_caching(app, client):
     assert _get_cookie(client, "refresh_token_cookie") is not None
 
 
+def test_validated_json_endpoints_reject_non_object_payloads(app, client):
+    response = client.post("/api/v1/auth/login", json=[])
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Request body must be a JSON object"
+
+
 def test_media_requires_auth_and_visibility(app, client):
     """Photos on private places/reviews must be inaccessible to outsiders."""
     import os
