@@ -116,15 +116,15 @@ class ReviewUpdateSchema(Schema):
         fields.Int(validate=validate.Range(min=1)),
     )
 
-    # Inline place fields
-    place_name = fields.Str(load_default=None, validate=validate.Length(min=1, max=200))
+    # Inline place fields (no load_default: partial updates must not wipe values)
+    place_name = fields.Str(validate=validate.Length(min=1, max=200))
     place_content_type = fields.Str(validate=validate.OneOf(CONTENT_TYPES))
     place_details = fields.Dict()
-    place_address = fields.Str(allow_none=True, load_default=None)
-    place_category = fields.Str(allow_none=True, load_default=None, validate=validate.OneOf(VALID_CATEGORIES))
-    place_latitude = fields.Float(allow_none=True, load_default=None, validate=validate.Range(min=-90, max=90))
-    place_longitude = fields.Float(allow_none=True, load_default=None, validate=validate.Range(min=-180, max=180))
-    place_is_private = fields.Bool(load_default=False)
+    place_address = fields.Str(allow_none=True)
+    place_category = fields.Str(allow_none=True, validate=validate.OneOf(VALID_CATEGORIES))
+    place_latitude = fields.Float(allow_none=True, validate=validate.Range(min=-90, max=90))
+    place_longitude = fields.Float(allow_none=True, validate=validate.Range(min=-180, max=180))
+    place_is_private = fields.Bool()
     place_visibility_user_ids = fields.List(
         fields.Int(validate=validate.Range(min=1)),
     )

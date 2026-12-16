@@ -65,21 +65,29 @@ class Place(db.Model):
 
     @property
     def avg_rating(self) -> float | None:
-        """Calculate average rating from all reviews."""
+        """Average rating from reviews visible to an anonymous viewer."""
         from sqlalchemy import func
         from app.models.review import Review
 
         result = (
             db.session.query(func.avg(Review.rating))
-            .filter(Review.place_id == self.id)
+            .filter(*self._review_visibility_filters())
             .scalar()
         )
         return round(result, 1) if result else None
 
     @property
     def review_count(self) -> int:
-        """Count total reviews for this place."""
-        return self.reviews.count()
+        """Count reviews visible to an anonymous viewer."""
+        from sqlalchemy import func
+        from app.models.review import Review
+
+        return (
+            db.session.query(func.count(Review.id))
+            .filter(*self._review_visibility_filters())
+            .scalar()
+            or 0
+        )
 
     def _review_visibility_filters(self, current_user_id=None, is_admin=False):
         """Build SQLAlchemy filters for reviews visible from this place."""

@@ -1906,3 +1906,29 @@ def test_logout_requires_csrf_when_authenticated(app, client):
 
     assert response.status_code == 401
     assert response.get_json()["error"] == "Missing or invalid CSRF token"
+
+
+def test_review_update_schema_does_not_inject_place_defaults():
+    from app.schemas.review_schema import ReviewUpdateSchema
+
+    loaded = ReviewUpdateSchema().load({"title": "Only title"})
+
+    assert loaded == {"title": "Only title"}
+    assert "place_is_private" not in loaded
+    assert "place_content_type" not in loaded
+
+
+def test_place_rating_properties_only_count_visible_reviews(app):
+    alice_id = _create_user(app, "alice")
+    bob_id = _create_user(app, "bob")
+    place_id = _create_place(app, "Visible Rating Spot", created_by=alice_id)
+    _create_review(app, user_id=alice_id, place_id=place_id, rating=5, is_private=False)
+    _create_review(app, user_id=bob_id, place_id=place_id, rating=1, is_private=True)
+
+    with app.app_context():
+        from app import db
+        from app.models.place import Place
+
+        place = db.session.get(Place, place_id)
+        assert place.review_count == 1
+        assert place.avg_rating == 5.0
