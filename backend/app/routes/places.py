@@ -318,10 +318,6 @@ def update_place(place_id, validated_data):
 
     was_private = bool(place.is_private)
     previous_place_user_ids = [user.id for user in place.visible_users]
-    visibility_user_ids = validated_data.pop(
-        "visibility_user_ids",
-        [user.id for user in place.visible_users],
-    )
     final_owner_id = validated_data.get("created_by", place.created_by)
     final_is_private = validated_data.get("is_private", place.is_private)
     final_content_type = validate_content_type(
@@ -331,6 +327,14 @@ def update_place(place_id, validated_data):
     if not is_content_type_enabled(current_app.config, final_content_type):
         return _module_not_enabled_response()
 
+    if "visibility_user_ids" in validated_data:
+        visibility_user_ids = validated_data.pop("visibility_user_ids")
+    elif final_is_private:
+        visibility_user_ids = [user.id for user in place.visible_users]
+    else:
+        visibility_user_ids = []
+
+    previous_content_type = place.content_type
     validated_data["content_type"] = final_content_type
 
     if "details" in validated_data:
@@ -341,6 +345,8 @@ def update_place(place_id, validated_data):
             )
         except ValidationError as err:
             return jsonify({"error": "Validation error", "details": err.messages}), 400
+    elif final_content_type != previous_content_type:
+        validated_data["details"] = {}
 
     for key, value in validated_data.items():
         setattr(place, key, value)

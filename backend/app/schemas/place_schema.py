@@ -65,20 +65,24 @@ class PlaceCreateSchema(Schema):
 
 
 class PlaceUpdateSchema(Schema):
-    """Schema for updating a place."""
+    """Schema for updating a place.
+
+    Fields intentionally have no ``load_default`` so omitted fields stay absent
+    and partial updates do not wipe existing values.
+    """
 
     content_type = fields.Str(validate=validate.OneOf(CONTENT_TYPES))
     name = fields.Str(validate=validate.Length(min=1, max=200))
     details = fields.Dict()
-    address = fields.Str(allow_none=True, load_default=None, validate=validate.Length(max=500))
-    latitude = fields.Float(allow_none=True, load_default=None, validate=validate.Range(min=-90, max=90))
-    longitude = fields.Float(allow_none=True, load_default=None, validate=validate.Range(min=-180, max=180))
-    category = fields.Str(allow_none=True, load_default=None, validate=validate.OneOf(VALID_CATEGORIES))
+    address = fields.Str(allow_none=True, validate=validate.Length(max=500))
+    latitude = fields.Float(allow_none=True, validate=validate.Range(min=-90, max=90))
+    longitude = fields.Float(allow_none=True, validate=validate.Range(min=-180, max=180))
+    category = fields.Str(allow_none=True, validate=validate.OneOf(VALID_CATEGORIES))
     is_private = fields.Bool()
     visibility_user_ids = fields.List(
         fields.Int(validate=validate.Range(min=1)),
     )
-    created_by = fields.Int(allow_none=True, load_default=None)
+    created_by = fields.Int(allow_none=True)
 
     @pre_load
     def sanitize(self, data, **kwargs):
