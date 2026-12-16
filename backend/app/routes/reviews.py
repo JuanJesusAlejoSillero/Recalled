@@ -557,10 +557,16 @@ def upload_photos(review_id):
             )
             db.session.add(photo)
             uploaded.append(photo)
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             errors.append({"file": file.filename, "error": str(e)})
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        for photo in uploaded:
+            delete_photo(photo.filename)
+        raise
 
     result = {
         "uploaded": [p.to_dict() for p in uploaded],

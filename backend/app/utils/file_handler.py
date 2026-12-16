@@ -27,6 +27,8 @@ def _validate_magic_bytes(stream, ext: str) -> None:
     stream.seek(0)
     if not any(header.startswith(sig) for sig in signatures):
         raise ValueError("File content does not match its extension")
+    if ext == "webp" and header[8:12] != b"WEBP":
+        raise ValueError("File content does not match its extension")
 
 
 def allowed_file(filename: str) -> bool:
@@ -70,29 +72,46 @@ def save_photo(file) -> dict:
     os.makedirs(thumbs_dir, exist_ok=True)
 
     filepath = os.path.join(photos_dir, unique_filename)
+    thumbpath = os.path.join(thumbs_dir, unique_filename)
 
-    # Save and process image (MAX_IMAGE_PIXELS guards against decompression bombs)
-    img = Image.open(file.stream)
+    try:
+        # Save and process image (MAX_IMAGE_PIXELS guards against decompression bombs)
+        with Image.open(file.stream) as img:
+            # Convert RGBA to RGB if necessary (for JPEG)
+            if img.mode in ("RGBA", "P"):
+                img = img.convert("RGB")
 
-    # Convert RGBA to RGB if necessary (for JPEG)
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
+            # Resize if larger than max dimensions
+            max_w = current_app.config["MAX_IMAGE_WIDTH"]
+            max_h = current_app.config["MAX_IMAGE_HEIGHT"]
+            if img.width > max_w or img.height > max_h:
+                img.thumbnail((max_w, max_h), Image.LANCZOS)
 
-    # Resize if larger than max dimensions
-    max_w = current_app.config["MAX_IMAGE_WIDTH"]
-    max_h = current_app.config["MAX_IMAGE_HEIGHT"]
-    if img.width > max_w or img.height > max_h:
-        img.thumbnail((max_w, max_h), Image.LANCZOS)
+            # Save main image
+            quality = current_app.config["IMAGE_QUALITY"]
+            img.save(filepath, quality=quality, optimize=True)
 
-    # Save main image
-    quality = current_app.config["IMAGE_QUALITY"]
-    img.save(filepath, quality=quality, optimize=True)
-
-    # Generate thumbnail
-    thumb_size = current_app.config["THUMBNAIL_SIZE"]
-    thumb = img.copy()
-    thumb.thumbnail(thumb_size, Image.LANCZOS)
-    thumb.save(os.path.join(thumbs_dir, unique_filename), quality=quality, optimize=True)
+            # Generate thumbnail
+            thumb_size = current_app.config["THUMBNAIL_SIZE"]
+            thumb = img.copy()
+            thumb.thumbnail(thumb_size, Image.LANCZOS)
+            thumb.save(thumbpath, quality=quality, optimize=True)
+    except ValueError:
+        for path in (filepath, thumbpath):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except OSError:
+                pass
+        raise
+    except Exception as exc:
+        for path in (filepath, thumbpath):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except OSError:
+                pass
+        raise ValueError("Invalid or corrupted image file") from exc
 
     file_size = os.path.getsize(filepath)
 
@@ -105,6 +124,9 @@ def save_photo(file) -> dict:
 
 def delete_photo(filename: str) -> None:
     """Delete a photo and its thumbnail from disk."""
+    if not filename or os.path.basename(filename) != filename:
+        return
+
     photos_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "photos")
     thumbs_dir = os.path.join(photos_dir, "thumbnails")
 

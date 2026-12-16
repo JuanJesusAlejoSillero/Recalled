@@ -38,7 +38,9 @@ def serve_photo(filename):
         return {"error": "Not found"}, 404
 
     photos_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "photos")
-    return send_from_directory(photos_dir, filename)
+    response = send_from_directory(photos_dir, filename)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @media_bp.route("/photos/thumbnails/<filename>")
@@ -57,4 +59,6 @@ def serve_thumbnail(filename):
     thumbs_dir = os.path.join(
         current_app.config["UPLOAD_FOLDER"], "photos", "thumbnails"
     )
-    return send_from_directory(thumbs_dir, filename)
+    response = send_from_directory(thumbs_dir, filename)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
