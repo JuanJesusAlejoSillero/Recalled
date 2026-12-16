@@ -1867,3 +1867,42 @@ def test_create_user_handles_username_integrity_error(app, client, monkeypatch):
 
     assert response.status_code == 409
     assert response.get_json()["error"] == "Username already exists"
+
+
+def test_logout_revokes_previously_issued_tokens(app, client):
+    _create_user(app, "alice")
+    _login_session(client, "alice")
+    old_access = _get_cookie(client, "access_token_cookie").value
+    old_refresh = _get_cookie(client, "refresh_token_cookie").value
+    old_refresh_csrf = _get_cookie(client, "csrf_refresh_token").value
+
+    logout_response = client.post(
+        "/api/v1/auth/logout",
+        headers=_csrf_headers(client),
+    )
+    assert logout_response.status_code == 200
+
+    client.set_cookie("access_token_cookie", old_access, path="/api/")
+    me_response = client.get("/api/v1/auth/me")
+    assert me_response.status_code == 401
+
+    client.set_cookie(
+        "refresh_token_cookie",
+        old_refresh,
+        path="/api/v1/auth/refresh",
+    )
+    refresh_response = client.post(
+        "/api/v1/auth/refresh",
+        headers={"X-CSRF-TOKEN": old_refresh_csrf},
+    )
+    assert refresh_response.status_code == 401
+
+
+def test_logout_requires_csrf_when_authenticated(app, client):
+    _create_user(app, "alice")
+    _login_session(client, "alice")
+
+    response = client.post("/api/v1/auth/logout")
+
+    assert response.status_code == 401
+    assert response.get_json()["error"] == "Missing or invalid CSRF token"

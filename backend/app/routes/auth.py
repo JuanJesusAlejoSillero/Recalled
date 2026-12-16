@@ -145,18 +145,61 @@ def me():
     return jsonify(_serialize_auth_user(user, bool(jwt_payload.get("recovery_authenticated")))), 200
 
 
+def _logout_csrf_valid() -> bool:
+    """Require the CSRF header whenever the request carries auth cookies."""
+    has_auth_cookie = any(
+        request.cookies.get(name)
+        for name in ("access_token_cookie", "refresh_token_cookie")
+    )
+    if not has_auth_cookie:
+        return True
+
+    header = request.headers.get("X-CSRF-TOKEN")
+    if not header:
+        return False
+
+    csrf_cookies = [
+        request.cookies.get("csrf_access_token"),
+        request.cookies.get("csrf_refresh_token"),
+    ]
+    return any(csrf_cookie and header == csrf_cookie for csrf_cookie in csrf_cookies)
+
+
+def _user_from_auth_cookies():
+    """Return the user for a valid access or refresh cookie, if any."""
+    for cookie_name in ("access_token_cookie", "refresh_token_cookie"):
+        token = request.cookies.get(cookie_name)
+        if not token:
+            continue
+        try:
+            payload = decode_token(token)
+        except Exception:
+            continue
+        if payload.get("purpose") == "2fa_pending":
+            continue
+        try:
+            user_id = int(payload.get("sub"))
+        except (TypeError, ValueError):
+            continue
+        user = db.session.get(User, user_id)
+        if user and token_matches_user_state(payload, user):
+            return user
+    return None
+
+
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    """Log out the current user.
+    """Log out the current user and revoke previously issued tokens."""
+    if not _logout_csrf_valid():
+        return jsonify({"error": "Missing or invalid CSRF token"}), 401
 
-    Note: With stateless JWT, logout is handled on the client side by
-    discarding the token. This endpoint exists for API completeness.
-    """
+    user = _user_from_auth_cookies()
+    if user:
+        user.token_version = (user.token_version or 0) + 1
+        db.session.commit()
+
     response = jsonify({"message": "Successfully logged out"})
     return clear_auth_cookies(response)
-
-
-# ----- 2FA (TOTP) -----
 
 
 @auth_bp.route("/2fa/setup", methods=["POST"])

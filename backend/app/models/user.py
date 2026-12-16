@@ -31,6 +31,9 @@ class User(db.Model):
     totp_last_counter = db.Column(db.Integer, nullable=True)
     recovery_codes = db.Column(db.JSON, nullable=True)
 
+    # Incremented on logout to revoke previously issued tokens.
+    token_version = db.Column(db.Integer, nullable=False, default=0)
+
     # Relationships
     reviews = db.relationship(
         "Review", backref="author", lazy="dynamic", cascade="all, delete-orphan"

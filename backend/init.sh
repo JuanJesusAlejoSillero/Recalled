@@ -163,6 +163,16 @@ with app.app_context():
             conn.commit()
         print("✓ recovery_codes column added to users table")
 
+    # Add token_version to users table (logout token revocation)
+    user_columns = [col["name"] for col in inspector.get_columns("users")]
+    if "token_version" not in user_columns:
+        with db.engine.connect() as conn:
+            conn.execute(sqlalchemy.text(
+                "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
+            ))
+            conn.commit()
+        print("✓ token_version column added to users table")
+
     # Create sharing tables used by whitelist visibility controls
     with db.engine.connect() as conn:
         conn.execute(sqlalchemy.text(

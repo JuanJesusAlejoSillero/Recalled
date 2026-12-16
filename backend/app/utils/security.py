@@ -53,6 +53,7 @@ def get_user_state_marker(user) -> str:
         "1" if user.totp_enabled else "0",
         totp_secret or "",
         str(recovery_code_count),
+        str(user.token_version or 0),
     ])
     return hashlib.sha256(state_blob.encode("utf-8")).hexdigest()
 
