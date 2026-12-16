@@ -22,6 +22,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("UPLOAD_FOLDER", str(upload_dir))
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost, https://frontend.example")
     monkeypatch.setenv("ALLOWED_EXTENSIONS", "jpg, png , webp")
+    monkeypatch.setenv("JWT_COOKIE_SECURE", "false")
     monkeypatch.setenv("AUTH_LOGIN_RATE_LIMIT", "5/minute")
     monkeypatch.setenv("AUTH_2FA_RATE_LIMIT", "10/minute")
     monkeypatch.setenv("AUTH_REFRESH_RATE_LIMIT", "30/minute")

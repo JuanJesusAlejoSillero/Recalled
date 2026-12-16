@@ -30,7 +30,13 @@ from app.schemas.user_schema import (
     TotpRecoverySchema,
     TotpVerifySchema,
 )
-from app.utils.security import build_token_claims, clear_auth_cookies, set_auth_cookies
+from app.utils.security import (
+    build_token_claims,
+    clear_auth_cookies,
+    set_auth_cookies,
+    token_matches_user_state,
+)
+from app.utils.file_handler import delete_photo
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -45,6 +51,8 @@ def add_no_store_headers(response):
 
 def _verify_totp_strict(user, code):
     """Verify TOTP code with strict timing and replay prevention."""
+    if not user.totp_secret:
+        return False
     totp = pyotp.TOTP(user.totp_secret)
     if not totp.verify(code, valid_window=0):
         return False
@@ -94,6 +102,8 @@ def login(validated_data):
         return jsonify({"error": "Invalid username or password"}), 401
 
     if user.totp_enabled:
+        if not user.totp_secret:
+            return jsonify({"error": "Two-factor authentication is not properly configured"}), 400
         temp_token = create_access_token(
             identity=str(user.id),
             expires_delta=timedelta(minutes=5),
@@ -200,8 +210,7 @@ def confirm_2fa_setup(validated_data):
     if not user.totp_secret:
         return jsonify({"error": "2FA setup not initiated"}), 400
 
-    totp = pyotp.TOTP(user.totp_secret)
-    if not totp.verify(validated_data["totp_code"], valid_window=0):
+    if not _verify_totp_strict(user, validated_data["totp_code"]):
         return jsonify({"error": "Invalid TOTP code"}), 401
 
     user.totp_enabled = True
@@ -285,9 +294,17 @@ def verify_2fa(validated_data):
     if token_data.get("purpose") != "2fa_pending":
         return jsonify({"error": "Invalid token"}), 401
 
-    user = db.session.get(User, int(token_data["sub"]))
+    try:
+        user_id = int(token_data.get("sub"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid token"}), 401
+
+    user = db.session.get(User, user_id)
     if not user or not user.totp_enabled:
         return jsonify({"error": "Invalid request"}), 400
+
+    if not token_matches_user_state(token_data, user):
+        return jsonify({"error": "Invalid token"}), 401
 
     if not _verify_totp_strict(user, validated_data["totp_code"]):
         return jsonify({"error": "Invalid TOTP code"}), 401
@@ -315,13 +332,16 @@ def recover_2fa(validated_data):
         return jsonify({"error": "Invalid token"}), 401
 
     try:
-        user_id = int(token_data["sub"])
+        user_id = int(token_data.get("sub"))
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid token"}), 401
 
     user = db.session.get(User, user_id)
     expected_username = validated_data["username"].strip().lower()
     if not user or not user.totp_enabled or user.username.lower() != expected_username:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    if not token_matches_user_state(token_data, user):
         return jsonify({"error": "Invalid credentials"}), 401
 
     input_code = validated_data["recovery_code"].lower().encode("utf-8")
@@ -389,6 +409,10 @@ def delete_account(validated_data):
 
     if not user.check_password(validated_data["password"]):
         return jsonify({"error": "Invalid password"}), 401
+
+    for review in user.reviews.all():
+        for photo in review.photos:
+            delete_photo(photo.filename)
 
     db.session.delete(user)
     db.session.commit()

@@ -1,6 +1,6 @@
 """User validation schemas."""
 
-from marshmallow import Schema, ValidationError, fields, pre_load, validate, validates_schema
+from marshmallow import RAISE, Schema, ValidationError, fields, pre_load, validate, validates_schema
 
 from app.utils.security import sanitize_string, validate_password_complexity
 
@@ -37,7 +37,15 @@ class UserCreateSchema(Schema):
 
 
 class UserUpdateSchema(Schema):
-    """Schema for updating an existing user."""
+    """Schema for updating an existing user.
+
+    Password changes are intentionally not accepted here; users must use the
+    authenticated change-password flow (which requires the current password)
+    and admins must use the reset-password endpoint.
+    """
+
+    class Meta:
+        unknown = RAISE
 
     username = fields.Str(
         validate=[validate.Length(min=3, max=50), validate.Regexp(
@@ -45,7 +53,6 @@ class UserUpdateSchema(Schema):
             error="Username must contain only letters, numbers and underscores",
         )],
     )
-    password = fields.Str(validate=[validate.Length(min=8, max=128), validate_password_complexity])
     is_admin = fields.Bool()
 
     @pre_load

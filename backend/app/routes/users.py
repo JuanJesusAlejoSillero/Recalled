@@ -13,7 +13,7 @@ from app.middleware.validators import validate_json
 from app.models.user import User
 from app.schemas.user_schema import UserCreateSchema, UserUpdateSchema, AdminResetPasswordSchema
 from app.models.review import Review
-from app.utils.security import clear_auth_cookies, set_auth_cookies
+from app.utils.security import set_auth_cookies
 from app.utils.file_handler import delete_photo
 
 _SPECIAL_PASSWORD_CHARS = "!@#$%^&*()-_=+"
@@ -158,6 +158,11 @@ def update_user(user_id, validated_data):
     if "is_admin" in validated_data and not current_user.is_admin:
         return jsonify({"error": "Only admins can change admin status"}), 403
 
+    if "is_admin" in validated_data and user.is_admin and not validated_data["is_admin"]:
+        admin_count = User.query.filter_by(is_admin=True).count()
+        if admin_count <= 1:
+            return jsonify({"error": "Cannot remove the last admin"}), 400
+
     # Check for duplicate username
     if "username" in validated_data and validated_data["username"] != user.username:
         if User.query.filter_by(username=validated_data["username"]).first():
@@ -166,8 +171,6 @@ def update_user(user_id, validated_data):
     # Apply updates
     if "username" in validated_data:
         user.username = validated_data["username"]
-    if "password" in validated_data:
-        user.set_password(validated_data["password"])
     if "is_admin" in validated_data:
         user.is_admin = validated_data["is_admin"]
 
@@ -176,8 +179,6 @@ def update_user(user_id, validated_data):
     response = jsonify(user.to_dict())
 
     if current_user.id == user.id:
-        if "password" in validated_data:
-            return clear_auth_cookies(response)
         return set_auth_cookies(response, user)
 
     return response, 200

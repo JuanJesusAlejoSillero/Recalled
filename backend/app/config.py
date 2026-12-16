@@ -64,6 +64,8 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY")
     if not SECRET_KEY:
         raise RuntimeError("SECRET_KEY environment variable is required")
+    if len(SECRET_KEY) < 32:
+        raise RuntimeError("SECRET_KEY must be at least 32 characters long")
     PROXY_FIX_X_FOR = _get_int.__func__("PROXY_FIX_X_FOR", 1)
 
     # Database - use an absolute path to avoid Flask instance_path issues
@@ -77,10 +79,14 @@ class Config:
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
     if not JWT_SECRET_KEY:
         raise RuntimeError("JWT_SECRET_KEY environment variable is required")
+    if len(JWT_SECRET_KEY) < 32:
+        raise RuntimeError("JWT_SECRET_KEY must be at least 32 characters long")
+    if JWT_SECRET_KEY == SECRET_KEY:
+        raise RuntimeError("JWT_SECRET_KEY must be different from SECRET_KEY")
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=15)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     JWT_TOKEN_LOCATION = ["cookies"]
-    JWT_COOKIE_SECURE = _get_bool.__func__("JWT_COOKIE_SECURE", False)
+    JWT_COOKIE_SECURE = _get_bool.__func__("JWT_COOKIE_SECURE", True)
     JWT_COOKIE_SAMESITE = _get_samesite.__func__("JWT_COOKIE_SAMESITE", "Lax")
     if JWT_COOKIE_SAMESITE == "None" and not JWT_COOKIE_SECURE:
         raise RuntimeError(
