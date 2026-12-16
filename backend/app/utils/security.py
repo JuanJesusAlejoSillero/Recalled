@@ -4,8 +4,6 @@ import hashlib
 from datetime import timezone
 import re
 
-from markupsafe import escape
-
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -18,11 +16,16 @@ from marshmallow import ValidationError
 
 
 def sanitize_string(value: str | None) -> str | None:
-    """Strip, remove HTML tags and clean a string value."""
+    """Normalize a text value by trimming surrounding whitespace.
+
+    Content is stored as-is and escaped by clients (React escapes rendered text
+    by default). Escaping here would double-encode user input such as ``&``.
+    """
     if value is None:
         return None
-    clean = escape(value)
-    return clean.strip()
+    if not isinstance(value, str):
+        return value
+    return value.strip()
 
 
 def validate_password_complexity(password):
