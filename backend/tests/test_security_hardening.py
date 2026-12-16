@@ -1469,3 +1469,346 @@ def test_shared_private_media_is_available_only_to_selected_users(app, client):
     _login_session(client, "charlie")
     charlie_response = client.get("/api/v1/media/photos/shared-secret.jpg")
     assert charlie_response.status_code == 404
+
+
+def test_user_update_endpoint_rejects_password_changes(app, client):
+    alice_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    response = client.put(
+        f"/api/v1/users/{alice_id}",
+        json={"password": "NewPassword123!"},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Validation error"
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, alice_id)
+        assert user.check_password("Password123!")
+        assert not user.check_password("NewPassword123!")
+
+
+def test_last_admin_cannot_demote_themselves(app, client):
+    admin_id = _create_user(app, "admin", is_admin=True)
+
+    _login_session(client, "admin")
+    response = client.put(
+        f"/api/v1/users/{admin_id}",
+        json={"is_admin": False},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Cannot remove the last admin"
+
+
+def test_place_partial_update_preserves_existing_fields(app, client):
+    alice_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    create_response = client.post(
+        "/api/v1/places",
+        json={
+            "name": "Partial Spot",
+            "address": "123 Main Street",
+            "category": "park",
+            "latitude": 1.0,
+            "longitude": 2.0,
+        },
+        headers=_csrf_headers(client),
+    )
+    assert create_response.status_code == 201
+    place_id = create_response.get_json()["id"]
+
+    update_response = client.put(
+        f"/api/v1/places/{place_id}",
+        json={"latitude": 40.4168, "longitude": -3.7038},
+        headers=_csrf_headers(client),
+    )
+
+    assert update_response.status_code == 200
+    place = _get_place(app, place_id)
+    assert place["name"] == "Partial Spot"
+    assert place["address"] == "123 Main Street"
+    assert place["category"] == "park"
+    assert place["latitude"] == 40.4168
+    assert place["longitude"] == -3.7038
+
+
+def test_private_place_can_become_public_without_explicit_visibility_list(app, client):
+    alice_id = _create_user(app, "alice")
+    bob_id = _create_user(app, "bob")
+
+    _login_session(client, "alice")
+    create_response = client.post(
+        "/api/v1/places",
+        json={
+            "name": "Shared Then Public",
+            "is_private": True,
+            "visibility_user_ids": [bob_id],
+        },
+        headers=_csrf_headers(client),
+    )
+    assert create_response.status_code == 201
+    place_id = create_response.get_json()["id"]
+
+    update_response = client.put(
+        f"/api/v1/places/{place_id}",
+        json={"is_private": False},
+        headers=_csrf_headers(client),
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.get_json()["is_private"] is False
+    assert update_response.get_json()["visibility_user_ids"] == []
+    with app.app_context():
+        from app import db
+        from app.models.place import Place
+
+        assert list(db.session.get(Place, place_id).visible_users) == []
+
+
+def test_place_content_type_change_clears_incompatible_details(app, client):
+    alice_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    create_response = client.post(
+        "/api/v1/places",
+        json={
+            "name": "Blade Runner",
+            "content_type": "movie",
+            "details": {"director": "Ridley Scott"},
+        },
+        headers=_csrf_headers(client),
+    )
+    assert create_response.status_code == 201
+    place_id = create_response.get_json()["id"]
+
+    update_response = client.put(
+        f"/api/v1/places/{place_id}",
+        json={"content_type": "book"},
+        headers=_csrf_headers(client),
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.get_json()["details"] == {}
+
+
+def test_pagination_parameters_are_clamped(app, client):
+    alice_id = _create_user(app, "alice")
+    _create_place(app, "Clamp Spot", created_by=alice_id)
+
+    _login_session(client, "alice")
+    places_response = client.get(
+        "/api/v1/places", query_string={"page": 0, "per_page": -5}
+    )
+    reviews_response = client.get(
+        "/api/v1/reviews", query_string={"page": -3, "per_page": 0}
+    )
+
+    assert places_response.status_code == 200
+    assert places_response.get_json()["page"] == 1
+    assert places_response.get_json()["per_page"] == 1
+    assert reviews_response.status_code == 200
+    assert reviews_response.get_json()["page"] == 1
+    assert reviews_response.get_json()["per_page"] == 1
+
+
+def test_corrupted_image_upload_returns_validation_error(app, client):
+    alice_id = _create_user(app, "alice")
+    place_id = _create_place(app, "Broken Image Spot", created_by=alice_id)
+    review_id = _create_review(app, user_id=alice_id, place_id=place_id)
+
+    _login_session(client, "alice")
+    corrupted_png = (io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"not-a-real-image"), "bad.png")
+    response = client.post(
+        f"/api/v1/reviews/{review_id}/photos",
+        data={"photos": [corrupted_png]},
+        headers=_csrf_headers(client),
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert payload["uploaded"] == []
+    assert payload["errors"][0]["error"] == "Invalid or corrupted image file"
+
+
+def test_invalid_webp_container_is_rejected(app, client):
+    alice_id = _create_user(app, "alice")
+    place_id = _create_place(app, "Fake WebP Spot", created_by=alice_id)
+    review_id = _create_review(app, user_id=alice_id, place_id=place_id)
+
+    _login_session(client, "alice")
+    fake_webp = (io.BytesIO(b"RIFF\x00\x00\x00\x00WAVEfmt "), "fake.webp")
+    response = client.post(
+        f"/api/v1/reviews/{review_id}/photos",
+        data={"photos": [fake_webp]},
+        headers=_csrf_headers(client),
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["uploaded"] == []
+
+
+def test_2fa_pending_token_is_invalidated_after_state_change(app, client):
+    user_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    setup_response = client.post("/api/v1/auth/2fa/setup", headers=_csrf_headers(client))
+    assert setup_response.status_code == 200
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        totp_code = pyotp.TOTP(user.totp_secret).now()
+
+    confirm_response = client.post(
+        "/api/v1/auth/2fa/confirm-setup",
+        json={"totp_code": totp_code},
+        headers=_csrf_headers(client),
+    )
+    assert confirm_response.status_code == 200
+
+    login_response = _login(client, "alice")
+    assert login_response.status_code == 200
+    temp_token = login_response.get_json()["temp_token"]
+
+    with app.app_context():
+        from app import db
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        user.set_password("ChangedPassword123!")
+        db.session.commit()
+
+    verify_response = client.post(
+        "/api/v1/auth/2fa/verify",
+        json={"temp_token": temp_token, "totp_code": totp_code},
+    )
+
+    assert verify_response.status_code == 401
+    assert verify_response.get_json()["error"] == "Invalid token"
+
+
+def test_delete_account_removes_photo_files(app, client):
+    import os
+
+    user_id = _create_user(app, "alice")
+    place_id = _create_place(app, "Photo Cleanup Spot", created_by=user_id)
+    review_id = _create_review(app, user_id=user_id, place_id=place_id)
+    _create_photo(app, review_id, filename="cleanup.png")
+
+    with app.app_context():
+        photos_dir = os.path.join(app.config["UPLOAD_FOLDER"], "photos")
+        thumbs_dir = os.path.join(photos_dir, "thumbnails")
+        os.makedirs(thumbs_dir, exist_ok=True)
+        photo_path = os.path.join(photos_dir, "cleanup.png")
+        thumb_path = os.path.join(thumbs_dir, "cleanup.png")
+        with open(photo_path, "wb") as photo_file:
+            photo_file.write(b"photo")
+        with open(thumb_path, "wb") as thumb_file:
+            thumb_file.write(b"thumb")
+
+    _login_session(client, "alice")
+    response = client.post(
+        "/api/v1/auth/delete-account",
+        json={"password": "Password123!"},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 200
+    assert not os.path.exists(photo_path)
+    assert not os.path.exists(thumb_path)
+
+
+def test_sqlite_foreign_keys_clean_associations_and_owner_references(app):
+    from sqlalchemy import text
+
+    alice_id = _create_user(app, "alice")
+    bob_id = _create_user(app, "bob")
+    place_id = _create_place(app, "FK Place", created_by=alice_id)
+    review_id = _create_review(app, user_id=bob_id, place_id=place_id)
+
+    with app.app_context():
+        from app import db
+        from app.models.place import Place
+        from app.models.review import Review
+        from app.models.user import User
+
+        place = db.session.get(Place, place_id)
+        place.visible_users = User.query.filter(User.id.in_([bob_id])).all()
+        review = db.session.get(Review, review_id)
+        review.visible_users = User.query.filter(User.id.in_([bob_id])).all()
+        db.session.commit()
+
+        db.session.delete(place)
+        db.session.commit()
+
+        place_rows = db.session.execute(
+            text("SELECT COUNT(*) FROM place_visible_users WHERE place_id = :place_id"),
+            {"place_id": place_id},
+        ).scalar()
+        review_rows = db.session.execute(
+            text("SELECT COUNT(*) FROM review_visible_users WHERE review_id = :review_id"),
+            {"review_id": review_id},
+        ).scalar()
+        assert place_rows == 0
+        assert review_rows == 0
+
+    owned_place_id = _create_place(app, "Owned Place", created_by=alice_id)
+    with app.app_context():
+        from app import db
+        from app.models.place import Place
+        from app.models.user import User
+
+        db.session.delete(db.session.get(User, alice_id))
+        db.session.commit()
+
+        owned_place = db.session.get(Place, owned_place_id)
+        assert owned_place is not None
+        assert owned_place.created_by is None
+
+
+def test_sanitize_string_does_not_double_escape_ampersands(app, client):
+    alice_id = _create_user(app, "alice")
+
+    _login_session(client, "alice")
+    create_response = client.post(
+        "/api/v1/places",
+        json={"name": "Tom & Jerry"},
+        headers=_csrf_headers(client),
+    )
+
+    assert create_response.status_code == 201
+    place_id = create_response.get_json()["id"]
+    assert _get_place(app, place_id)["name"] == "Tom & Jerry"
+
+
+def test_media_responses_are_private_and_not_cached(app, client):
+    import os
+
+    alice_id = _create_user(app, "alice")
+    place_id = _create_place(app, "Private Cache Spot", created_by=alice_id)
+    review_id = _create_review(app, user_id=alice_id, place_id=place_id)
+    _create_photo(app, review_id, filename="private-cache.png")
+
+    with app.app_context():
+        photos_dir = os.path.join(app.config["UPLOAD_FOLDER"], "photos")
+        os.makedirs(photos_dir, exist_ok=True)
+        with open(os.path.join(photos_dir, "private-cache.png"), "wb") as file_handle:
+            file_handle.write(b"\x89PNG\r\n\x1a\nDUMMY")
+
+    _login_session(client, "alice")
+    response = client.get("/api/v1/media/photos/private-cache.png")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
