@@ -20,7 +20,7 @@ mkdir -p /app/data /app/uploads/photos /app/logs
 chmod -R 755 /app/uploads /app/data /app/logs
 
 # Initialize the database and ensure the admin account exists
-python << END
+RECALLED_SKIP_SQLITE_FK=1 python << END
 from app import create_app, db
 from app.models.user import User
 import os

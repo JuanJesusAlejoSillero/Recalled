@@ -1,5 +1,8 @@
 """Recalled Application - Flask Factory."""
 
+import os
+import sqlite3
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
@@ -7,6 +10,8 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.utils.security import clear_access_cookies, clear_auth_cookies
@@ -15,6 +20,21 @@ db = SQLAlchemy()
 jwt = JWTManager()
 migrate = Migrate()
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
+
+
+@event.listens_for(Engine, "connect")
+def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
+    """Enable SQLite foreign-key enforcement for cascade/cleanup integrity.
+
+    init.sh disables this while running legacy ALTER TABLE migrations because
+    renaming tables with foreign keys enabled can rewrite references.
+    """
+    if os.environ.get("RECALLED_SKIP_SQLITE_FK") == "1":
+        return
+    if isinstance(dbapi_connection, sqlite3.Connection):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 def create_app():
