@@ -14,7 +14,11 @@ function getCookie(name) {
     return null;
   }
 
-  return decodeURIComponent(cookie.split('=').slice(1).join('='));
+  try {
+    return decodeURIComponent(cookie.split('=').slice(1).join('='));
+  } catch {
+    return null;
+  }
 }
 
 function getCsrfToken(url, method) {
@@ -77,9 +81,19 @@ api.interceptors.response.use(
     }
 
     // No interceptar 401 del login ni del refresh (solo de endpoints protegidos)
-    const isAuthEndpoint = originalRequest.url?.includes('/auth/login')
-      || originalRequest.url?.includes('/auth/refresh')
-      || originalRequest.url?.includes('/auth/2fa/verify');
+    const authEndpointsWithoutRefresh = [
+      '/auth/login',
+      '/auth/refresh',
+      '/auth/2fa/verify',
+      '/auth/2fa/recover',
+      '/auth/2fa/disable',
+      '/auth/2fa/confirm-setup',
+      '/auth/change-password',
+      '/auth/delete-account',
+    ];
+    const isAuthEndpoint = authEndpointsWithoutRefresh.some((endpoint) =>
+      originalRequest.url?.includes(endpoint)
+    );
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
@@ -148,9 +162,7 @@ export const reviewsAPI = {
   update: (id, data) => api.put(`/reviews/${id}`, data),
   delete: (id) => api.delete(`/reviews/${id}`),
   uploadPhotos: (reviewId, formData) =>
-    api.post(`/reviews/${reviewId}/photos`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+    api.post(`/reviews/${reviewId}/photos`, formData),
   deletePhoto: (reviewId, photoId) =>
     api.delete(`/reviews/${reviewId}/photos/${photoId}`),
 };

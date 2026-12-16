@@ -10,5 +10,7 @@ function normalizeVersionTag(version) {
 
 export function getGitHubReleaseUrl(version) {
   const tag = normalizeVersionTag(version);
-  return tag ? `${GITHUB_REPO_URL}/releases/tag/${tag}` : `${GITHUB_REPO_URL}/releases`;
+  return tag
+    ? `${GITHUB_REPO_URL}/releases/tag/${encodeURIComponent(tag)}`
+    : `${GITHUB_REPO_URL}/releases`;
 }
