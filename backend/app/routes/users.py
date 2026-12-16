@@ -6,6 +6,7 @@ import string
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from app import db, limiter
 from app.middleware.auth import admin_required, get_current_user
@@ -52,15 +53,29 @@ def list_shareable_users():
     base_query = User.query.filter(User.id != current_user.id)
 
     if current_user.is_admin:
+        page = request.args.get("page", 1, type=int)
+        if page is None:
+            page = 1
+        page = max(1, page)
+        per_page = request.args.get("per_page", 100, type=int)
+        if per_page is None:
+            per_page = 100
+        per_page = max(1, min(per_page, 100))
+
         users_query = base_query
         if search:
             users_query = users_query.filter(func.lower(User.username).contains(search.lower()))
 
-        users = users_query.order_by(User.username.asc()).all()
+        pagination = users_query.order_by(User.username.asc()).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
 
         return jsonify({
-            "users": [{"id": user.id, "username": user.username} for user in users],
-            "total": len(users),
+            "users": [{"id": user.id, "username": user.username} for user in pagination.items],
+            "total": pagination.total,
+            "page": pagination.page,
+            "pages": pagination.pages,
+            "per_page": per_page,
         }), 200
 
     if not search:
@@ -139,7 +154,11 @@ def create_user(validated_data):
     user.set_password(validated_data["password"])
 
     db.session.add(user)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Username already exists"}), 409
 
     return jsonify(user.to_dict()), 201
 
@@ -179,7 +198,11 @@ def update_user(user_id, validated_data):
     if "is_admin" in validated_data:
         user.is_admin = validated_data["is_admin"]
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Username already exists"}), 409
 
     response = jsonify(user.to_dict())
 

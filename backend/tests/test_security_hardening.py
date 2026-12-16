@@ -201,12 +201,18 @@ def test_admin_shareable_user_lookup_lists_all_users_and_filters_results(app, cl
             {"id": charlie_id, "username": "charlie"},
         ],
         "total": 3,
+        "page": 1,
+        "pages": 1,
+        "per_page": 100,
     }
 
     assert partial_response.status_code == 200
     assert partial_response.get_json() == {
         "users": [{"id": bob_id, "username": "bob"}],
         "total": 1,
+        "page": 1,
+        "pages": 1,
+        "per_page": 100,
     }
 
     assert mixed_case_response.status_code == 200
@@ -216,6 +222,9 @@ def test_admin_shareable_user_lookup_lists_all_users_and_filters_results(app, cl
             {"id": charlie_id, "username": "charlie"},
         ],
         "total": 2,
+        "page": 1,
+        "pages": 1,
+        "per_page": 100,
     }
 
 
@@ -1812,3 +1821,49 @@ def test_media_responses_are_private_and_not_cached(app, client):
 
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "private, no-store"
+
+
+def test_admin_shareable_user_lookup_is_paginated(app, client):
+    _create_user(app, "admin", is_admin=True)
+    for name in ("alice", "bob", "charlie", "dave", "erin"):
+        _create_user(app, name)
+
+    _login_session(client, "admin")
+    response = client.get(
+        "/api/v1/users/shareable",
+        query_string={"page": 2, "per_page": 2},
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["total"] == 5
+    assert payload["page"] == 2
+    assert payload["pages"] == 3
+    assert payload["per_page"] == 2
+    assert [user["username"] for user in payload["users"]] == ["charlie", "dave"]
+
+
+def test_create_user_handles_username_integrity_error(app, client, monkeypatch):
+    _create_user(app, "admin", is_admin=True)
+    _create_user(app, "taken")
+    _login_session(client, "admin")
+
+    class _NoExistingUserQuery:
+        def filter_by(self, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+    from app.models.user import User
+
+    monkeypatch.setattr(User, "query", _NoExistingUserQuery())
+
+    response = client.post(
+        "/api/v1/users",
+        json={"username": "taken", "password": "Password123!"},
+        headers=_csrf_headers(client),
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == "Username already exists"
