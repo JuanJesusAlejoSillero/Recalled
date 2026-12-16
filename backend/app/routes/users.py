@@ -85,8 +85,13 @@ def list_shareable_users():
 def list_users():
     """List all users (admin only)."""
     page = request.args.get("page", 1, type=int)
+    if page is None:
+        page = 1
+    page = max(1, page)
     per_page = request.args.get("per_page", 20, type=int)
-    per_page = min(per_page, 100)  # Cap maximum
+    if per_page is None:
+        per_page = 20
+    per_page = max(1, min(per_page, 100))  # Cap maximum
 
     pagination = User.query.order_by(User.created_at.desc()).paginate(
         page=page, per_page=per_page, error_out=False

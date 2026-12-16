@@ -208,8 +208,13 @@ def _serialize_review(review, current_user):
 def list_reviews():
     """List only the reviews visible to the current user."""
     page = request.args.get("page", 1, type=int)
+    if page is None:
+        page = 1
+    page = max(1, page)
     per_page = request.args.get("per_page", 20, type=int)
-    per_page = min(per_page, 100)
+    if per_page is None:
+        per_page = 20
+    per_page = max(1, min(per_page, 100))
 
     user_id = request.args.get("user_id", type=int)
     place_id = request.args.get("place_id", type=int)

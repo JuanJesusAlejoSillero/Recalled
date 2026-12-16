@@ -161,8 +161,13 @@ def list_places():
     The review stats only reflect reviews visible to the user.
     """
     page = request.args.get("page", 1, type=int)
+    if page is None:
+        page = 1
+    page = max(1, page)
     per_page = request.args.get("per_page", 20, type=int)
-    per_page = min(per_page, 100)
+    if per_page is None:
+        per_page = 20
+    per_page = max(1, min(per_page, 100))
 
     category = request.args.get("category")
     search = request.args.get("search")
@@ -431,8 +436,13 @@ def get_place_reviews(place_id):
         return jsonify({"error": "Place not found"}), 404
 
     page = request.args.get("page", 1, type=int)
+    if page is None:
+        page = 1
+    page = max(1, page)
     per_page = request.args.get("per_page", 20, type=int)
-    per_page = min(per_page, 100)
+    if per_page is None:
+        per_page = 20
+    per_page = max(1, min(per_page, 100))
 
     query = Review.query.filter(Review.place_id == place_id)
     query = query.filter(
