@@ -1,11 +1,20 @@
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FiUpload, FiX } from 'react-icons/fi';
 import { useLanguage } from '../../context/LanguageContext';
 
 function ImageUploader({ onFilesSelected, maxFiles = 5 }) {
   const { t } = useLanguage();
   const [previews, setPreviews] = useState([]);
+  const previewsRef = useRef([]);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    previewsRef.current = previews;
+  }, [previews]);
+
+  useEffect(() => () => {
+    previewsRef.current.forEach((preview) => URL.revokeObjectURL(preview.url));
+  }, []);
 
   if (maxFiles <= 0) return null;
 
