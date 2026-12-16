@@ -120,6 +120,10 @@ class Config:
 
     # CORS
     CORS_ORIGINS = _get_csv.__func__("CORS_ORIGINS", "http://localhost")
+    if "*" in CORS_ORIGINS:
+        raise RuntimeError(
+            "CORS_ORIGINS must not contain '*' because credentials are enabled"
+        )
 
     # Admin
     ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")

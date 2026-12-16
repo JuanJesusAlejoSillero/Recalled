@@ -1,5 +1,7 @@
 import importlib
 
+import pytest
+
 
 def test_csv_environment_values_are_normalized(app):
     assert app.config["CORS_ORIGINS"] == [
@@ -35,3 +37,13 @@ def test_content_module_flags_are_normalized(monkeypatch):
         "series",
         "videogame",
     )
+
+def test_cors_wildcard_is_rejected_with_credentials(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-secret-key-0123456789abcdef0123456789abcdef")
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-0123456789abcdef0123456789abcdef")
+    monkeypatch.setenv("CORS_ORIGINS", "*")
+
+    import app.config as config_module
+
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        importlib.reload(config_module)
