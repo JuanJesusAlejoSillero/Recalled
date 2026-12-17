@@ -35,20 +35,20 @@ function Navbar() {
   return (
     <nav className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4 h-16">
-          <div className="flex min-w-0 items-center space-x-8">
+        <div className="flex items-center justify-between gap-2 h-16">
+          <div className="flex min-w-0 items-center space-x-4 2xl:space-x-6">
             <Link to="/" className="flex items-center space-x-2 text-primary-600 dark:text-primary-400 font-bold text-xl">
               <span>🌍</span>
               <span>Recalled</span>
             </Link>
 
-            <div className="hidden xl:flex items-center space-x-4">
-              <Link to="/" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium">
+            <div className="hidden min-w-0 xl:flex items-center space-x-1 2xl:space-x-2">
+              <Link to="/" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium">
                 <FiHome className="w-4 h-4" />
                 <span>{t('nav.home')}</span>
               </Link>
               {isPlacesEnabled && (
-                <Link to="/places" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium">
+                <Link to="/places" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium">
                   <FiMapPin className="w-4 h-4" />
                   <span>{t('nav.places')}</span>
                 </Link>
@@ -61,7 +61,7 @@ function Navbar() {
                       setModulesMenuOpen((open) => !open);
                       setCreateMenuOpen(false);
                     }}
-                    className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium"
+                    className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium"
                   >
                     <FiGrid className="w-4 h-4" />
                     <span>{t('nav.modules')}</span>
@@ -89,12 +89,12 @@ function Navbar() {
                   )}
                 </div>
               )}
-              <Link to="/my-reviews" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium">
+              <Link to="/my-reviews" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium">
                 <FiStar className="w-4 h-4" />
                 <span>{t('nav.myReviews')}</span>
               </Link>
               {isMapEnabled && (
-                <Link to="/map" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium">
+                <Link to="/map" className="flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium">
                   <FiGlobe className="w-4 h-4" />
                   <span>{t('nav.map')}</span>
                 </Link>
@@ -107,7 +107,7 @@ function Navbar() {
                       setCreateMenuOpen((open) => !open);
                       setModulesMenuOpen(false);
                     }}
-                    className="flex items-center space-x-1 whitespace-nowrap bg-primary-600 text-white hover:bg-primary-700 px-3 py-2 rounded-md text-sm font-medium"
+                    className="flex items-center space-x-1 whitespace-nowrap bg-primary-600 text-white hover:bg-primary-700 px-2 py-2 rounded-md text-sm font-medium"
                   >
                     <FiPlus className="w-4 h-4" />
                     <span>{t('nav.newItem')}</span>
@@ -143,11 +143,11 @@ function Navbar() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center space-x-4 pl-2">
+          <div className="flex shrink-0 items-center space-x-2 pl-2">
             <LanguageToggle />
             <ThemeToggle />
             {user?.is_admin && (
-              <Link to="/admin" className="hidden xl:flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-3 py-2 rounded-md text-sm font-medium">
+              <Link to="/admin" className="hidden xl:flex items-center space-x-1 whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 px-2 py-2 rounded-md text-sm font-medium">
                 <FiSettings className="w-4 h-4" />
                 <span>{t('nav.admin')}</span>
               </Link>
@@ -155,7 +155,7 @@ function Navbar() {
             <Link to="/settings" className="text-sm text-gray-500 dark:text-gray-400 hidden xl:inline hover:text-primary-600 dark:hover:text-primary-400" title={t('nav.settings')}>{user?.username}</Link>
             <button
               onClick={handleLogout}
-              className="hidden xl:flex items-center space-x-1 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 px-3 py-2 rounded-md text-sm font-medium"
+              className="hidden xl:flex items-center space-x-1 text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 px-2 py-2 rounded-md text-sm font-medium"
             >
               <FiLogOut className="w-4 h-4" />
               <span>{t('nav.logout')}</span>
