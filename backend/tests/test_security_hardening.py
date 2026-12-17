@@ -1932,3 +1932,36 @@ def test_place_rating_properties_only_count_visible_reviews(app):
         place = db.session.get(Place, place_id)
         assert place.review_count == 1
         assert place.avg_rating == 5.0
+
+
+def test_api_responses_disable_caching_by_default(app, client):
+    alice_id = _create_user(app, "alice")
+    _create_place(app, "Cache Default Spot", created_by=alice_id)
+
+    _login_session(client, "alice")
+    places_response = client.get("/api/v1/places")
+    stats_response = client.get(f"/api/v1/stats/user/{alice_id}")
+
+    assert places_response.status_code == 200
+    assert places_response.headers["Cache-Control"] == "no-store"
+    assert stats_response.status_code == 200
+    assert stats_response.headers["Cache-Control"] == "no-store"
+
+
+def test_review_creation_is_rate_limited(app, client):
+    alice_id = _create_user(app, "alice")
+    place_id = _create_place(app, "Spam Spot", created_by=alice_id)
+
+    _login_session(client, "alice")
+    responses = [
+        client.post(
+            "/api/v1/reviews",
+            json={"place_id": place_id, "rating": 5, "title": f"Spam {index}"},
+            headers=_csrf_headers(client),
+        )
+        for index in range(31)
+    ]
+
+    assert all(response.status_code == 201 for response in responses[:30])
+    assert responses[30].status_code == 429
+    assert responses[30].get_json()["error"] == "Rate limit exceeded"

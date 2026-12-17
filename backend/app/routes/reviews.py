@@ -3,7 +3,7 @@
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
-from app import db
+from app import db, limiter
 from app.models.review import Review
 from app.models.place import Place
 from app.models.photo import ReviewPhoto
@@ -306,6 +306,7 @@ def _create_inline_place(place_fields, user_id):
 
 @reviews_bp.route("", methods=["POST"])
 @jwt_required()
+@limiter.limit("30/minute")
 @validate_json(ReviewCreateSchema)
 def create_review(validated_data):
     """Create a new review.
@@ -385,6 +386,7 @@ def create_review(validated_data):
 
 @reviews_bp.route("/<int:review_id>", methods=["PUT"])
 @jwt_required()
+@limiter.limit("60/minute")
 @validate_json(ReviewUpdateSchema)
 def update_review(review_id, validated_data):
     """Update a review (owner only)."""
@@ -508,6 +510,7 @@ def delete_review(review_id):
 
 @reviews_bp.route("/<int:review_id>/photos", methods=["POST"])
 @jwt_required()
+@limiter.limit("20/minute")
 def upload_photos(review_id):
     """Upload photos to a review (owner only)."""
     current_user = get_current_user()
