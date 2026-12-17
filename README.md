@@ -310,6 +310,37 @@ Please be mindful of the usage policies and avoid sending automated or bulk requ
 
 Also consider donating to the OpenStreetMap Foundation, as they rely on volunteer contributions and donations to operate. You can donate at <https://supporting.openstreetmap.org/donate/>.
 
+## Screenshots
+
+<details>
+<summary>Dashboard and places</summary>
+
+| Dashboard | Places |
+|-----------|--------|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Places](docs/screenshots/places.png) |
+
+</details>
+
+<details>
+<summary>Place detail and world map</summary>
+
+| Place detail & reviews | World map |
+|------------------------|-----------|
+| ![Place detail](docs/screenshots/place-detail.png) | ![World map](docs/screenshots/map.jpg) |
+
+</details>
+
+<details>
+<summary>My reviews and admin panel</summary>
+
+| My reviews | Admin panel |
+|------------|-------------|
+| ![My reviews](docs/screenshots/my-reviews.png) | ![Admin panel](docs/screenshots/admin.png) |
+
+</details>
+
+> The screenshots use demo data. The sample photos are public-domain (CC0) images from Wikimedia Commons.
+
 ## License
 
 This project is licensed under the [GNU Affero General Public License v3.0](LICENSE) - if you modify it and offer it as a network service, you must share your source code.
