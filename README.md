@@ -4,6 +4,37 @@ A self-hosted web application to keep track of places and other reviewable items
 
 > **Recalled** - _reminiscence, memory, evocation._
 
+## Screenshots
+
+<details>
+<summary>Dashboard and places</summary>
+
+| Dashboard | Places |
+|-----------|--------|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Places](docs/screenshots/places.png) |
+
+</details>
+
+<details>
+<summary>Place detail and world map</summary>
+
+| Place detail & reviews | World map |
+|------------------------|-----------|
+| ![Place detail](docs/screenshots/place-detail.png) | ![World map](docs/screenshots/map.jpg) |
+
+</details>
+
+<details>
+<summary>My reviews and admin panel</summary>
+
+| My reviews | Admin panel |
+|------------|-------------|
+| ![My reviews](docs/screenshots/my-reviews.png) | ![Admin panel](docs/screenshots/admin.png) |
+
+</details>
+
+> The screenshots use demo data. The sample photos are public-domain (CC0) images from Wikimedia Commons.
+
 ## Features
 
 - **Authentication** - JWT-based login with httpOnly cookie sessions and CSRF protection
